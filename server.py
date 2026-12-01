@@ -14,6 +14,10 @@ from authlib.integrations.base_client import OAuthError
 from httpx import HTTPError
 from fastapi.responses import RedirectResponse
 import math
+from functools import lru_cache
+import joblib
+import pandas as pd
+
 
 load_dotenv(Path(__file__).with_name(".env"))  #指的是「跟 server.py 同一層的 .env」
 
@@ -155,20 +159,27 @@ def logout_demo_session(response: Response):
 
     return {"message": "後端測試 Session Cookie 已刪除"}
 
-@app.post("/api/analysis/preview", dependencies=[Depends(require_google_login)])
-async def preview_csv(file: UploadFile):
+async def read_csv_upload(file: UploadFile) -> str:
     if not (file.filename or "").lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="請上傳 CSV 檔案")
 
-    max_bytes = 5 * 1024 *1024
-    content = await file.read(max_bytes + 1)  #file.read: 讀到的是檔案內容
+    max_bytes = 5 * 1024 * 1024
+    content = await file.read(max_bytes + 1)
     if len(content) > max_bytes:
         raise HTTPException(status_code=413, detail="檔案不可超過 5 MB")
 
     try:
-        text = content.decode("utf-8-sig")
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="無法讀取，請確認是 UTF-8 CSV")
+
+@app.post("/api/analysis/preview", dependencies=[Depends(require_google_login)])
+async def preview_csv(file: UploadFile):
+    text = await read_csv_upload(file)
+
+    try:
         reader = csv.reader(StringIO(text, newline=""), strict=True)
-        columns = next(reader,[])  #把第一列當欄位名稱
+        columns = next(reader, [])  #把第一列當欄位名稱
 
         numeric_columns = [
             "Air temperature [K]",
@@ -177,8 +188,11 @@ async def preview_csv(file: UploadFile):
             "Torque [Nm]",
             "Tool wear [min]",
         ]
-        label_column = "Machine failure"
-        required_columns = numeric_columns + [label_column]
+        label_column = "Machine failure"  #沒有就不要求；有才驗證
+        required_columns = ["Type", *numeric_columns]
+
+        if label_column in columns:
+            required_columns.append(label_column)
 
         missing_columns = [name for name in required_columns if name not in columns]
         duplicate_columns = [name for name in required_columns if columns.count(name) > 1]
@@ -210,6 +224,9 @@ async def preview_csv(file: UploadFile):
 
                 if not value:
                     issues[name]["missing"] += 1
+                elif name == "Type":
+                    if value not in {"L", "M", "H"}:
+                        issues[name]["invalid"] += 1
                 elif name == label_column:
                     if value not in {"0", "1"}:
                         issues[name]["invalid"] += 1
@@ -238,6 +255,100 @@ async def preview_csv(file: UploadFile):
             "wrong_width_rows": wrong_width_rows,
             "column_issues": issues,
         },
+    }
+
+MODEL_PATH = Path(__file__).resolve().parent / "models" / "ai4i_baseline.joblib"
+
+
+@lru_cache(maxsize=1)
+def load_ai4i_model():
+    # 只載入我們自己匯出的模型，不接受使用者上傳模型檔
+    return joblib.load(MODEL_PATH)
+
+@app.post("/api/analysis/predict", dependencies=[Depends(require_google_login)])
+async def predict_csv(file: UploadFile):
+    text = await read_csv_upload(file)
+
+    try:
+        model = load_ai4i_model()
+    except FileNotFoundError:
+        raise HTTPException(status_code=503, detail="預測模型尚未部署")
+
+    pipeline = model["pipeline"]
+    features = model["feature_columns"]
+    threshold = model["threshold"]
+    records = []
+
+    try:
+        reader = csv.reader(StringIO(text, newline=""), strict=True)
+        columns = next(reader, [])
+
+        missing = [name for name in features if name not in columns]
+        duplicates = [name for name in features if columns.count(name) > 1]
+        if missing or duplicates:
+            raise HTTPException(
+                status_code=400,
+                detail={"missing_columns": missing, "duplicate_columns": duplicates},
+            )
+
+        indexes = {name: columns.index(name) for name in features}
+
+        for row in reader:
+            if not any(cell.strip() for cell in row):
+                continue
+
+            row_number = len(records) + 1
+            if len(row) != len(columns):
+                raise HTTPException(status_code=400, detail=f"第 {row_number} 筆資料欄數不符")
+
+            record = {}
+            for name, index in indexes.items():
+                value = row[index].strip()
+
+                if name == "Type":
+                    if value not in {"L", "M", "H"}:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"第 {row_number} 筆資料的 Type 必須是 L、M 或 H",
+                        )
+                    record[name] = value
+                else:
+                    try:
+                        number = float(value)
+                    except ValueError:
+                        number = float("nan")
+
+                    if not math.isfinite(number):
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"第 {row_number} 筆資料的 {name} 必須是有限數值",
+                        )
+                    record[name] = number
+
+            records.append(record)
+
+    except csv.Error:
+        raise HTTPException(status_code=400, detail="CSV 格式錯誤")
+
+    if not records:
+        raise HTTPException(status_code=400, detail="CSV 必須包含至少一筆資料")
+
+    inputs = pd.DataFrame(records, columns=features)
+    failure_index = list(pipeline.classes_).index(1)
+    scores = pipeline.predict_proba(inputs)[:, failure_index]
+
+    flagged = [
+        {"row_number": i, "failure_score": float(score)}
+        for i, score in enumerate(scores, start=1)
+        if score >= threshold
+    ]
+    flagged.sort(key=lambda item: item["failure_score"], reverse=True)
+
+    return {
+        "row_count": len(records),
+        "flagged_count": len(flagged),
+        "threshold": threshold,
+        "top_flagged": flagged[:5],
     }
 
 #負責把瀏覽器送去 Google 選帳號，並且公開網址和localhost都可以

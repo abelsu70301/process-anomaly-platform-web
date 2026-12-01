@@ -152,9 +152,16 @@
                 <section aria-labelledby="csvPreviewTitle">
                     <h3 id="csvPreviewTitle">CSV 資料預覽</h3>
                     <p id="csvPreviewMessage" aria-live="polite">尚未讀取 CSV 內容</p>
+                    <div id="csvColumnTags" class="csv-column-tags"></div>  <!--欄位做成標籤方式呈現-->
                     <p id="csvQualityMessage" role="status"></p>
                     <!--aria-live="polite"：文字更新時，讀屏工具可以在適當時機讀出新訊息-->
                 </section>
+                <div class="predict-actions">
+                    <button type="button" id="predictButton" disabled
+                            aria-describedby="predictHint">執行分析</button>
+                    <p id="predictHint" aria-live="polite">請先選擇 CSV，再按「檢查資料」。</p>
+                </div>
+                <pre id="predictionResult" aria-live="polite"></pre>
             </section>
         </main>
     </div>

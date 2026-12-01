@@ -27,11 +27,15 @@ const startServerSessionButton = document.getElementById("startServerSessionButt
 const checkServerSessionButton = document.getElementById("checkServerSessionButton");  //檢查後端 Session 按鈕
 const logoutServerSessionButton = document.getElementById("logoutServerSessionButton");  //刪除後端 Session 按鈕
 const serverSessionMessage = document.getElementById("serverSessionMessage");  //顯示後端 Session 測試結果
-const csvPreviewMessage = document.getElementById("csvPreviewMessage");
+const csvPreviewMessage = document.getElementById("csvPreviewMessage");  //CSV資料預覽內容
+const csvColumnTags = document.getElementById("csvColumnTags");  //CSV欄位標籤
 const logoutButton = document.getElementById("logoutButton");
 const csvQualityMessage = document.getElementById("csvQualityMessage");
 const loginNotice = document.getElementById("loginNotice");
 const continueGoogleLogin = document.getElementById("continueGoogleLogin");
+const predictButton = document.getElementById("predictButton");
+const predictionResult = document.getElementById("predictionResult");
+const predictHint = document.getElementById("predictHint");
 
 function getStorageNickname() { //統一取得並檢查測試暱稱
     const nickname = storageNicknameInput.value.trim();
@@ -363,7 +367,10 @@ async function updateAnalysisStatus(selectedFile, engineerNote) {  //建立一�
     }
 }
 
+//若有檢查資料有問題，呈現方式
 function showCsvQuality(quality) {
+    csvQualityMessage.replaceChildren();
+
     if (!quality) {
         csvQualityMessage.textContent = "未取得資料品質檢查結果";
         return;
@@ -371,38 +378,64 @@ function showCsvQuality(quality) {
 
     const problems = [];
 
-    if (quality.missing_columns.length >0) {
-        problems.push(`缺少必要欄位：${quality.missing_columns.join("、")}`);
+    if (quality.missing_columns.length > 0) {
+        problems.push([`缺少必要欄位：${quality.missing_columns.join("、")}`]);
     }
 
     if (quality.duplicate_columns.length > 0) {
-        problems.push(`必要欄位名稱重複：${quality.duplicate_columns.join("、")}`);
+        problems.push([`欄位名稱重複：${quality.duplicate_columns.join("、")}`]);
     }
 
     if (quality.wrong_width_rows > 0) {
-        problems.push(`${quality.wrong_width_rows} 筆資料的欄位數與表頭不符`);
+        problems.push([`${quality.wrong_width_rows} 筆資料的欄位數與表頭不符`]);
     }
 
-    for (const [name, counts] of Object.entries(quality.column_issues)) {
-        if (counts.missing > 0) {
-            problems.push(`${name} 有 ${counts.missing} 筆空白值`);
-        }
-        if (counts.invalid > 0) {
-            problems.push(`${name} 有 ${counts.invalid} 筆無效值`);
-        }
+    for (const [column, issue] of Object.entries(quality.column_issues)) {
+        const details = [];
+
+        if (issue.missing > 0) details.push(`${issue.missing} 筆缺值`);
+        if (issue.invalid > 0) details.push(`${issue.invalid} 筆無效值`);
+        if (details.length === 0) continue;
+
+        const tag = document.createElement("span");  //span 單獨包住欄位名稱，所以可以只替那個名稱上色
+        tag.className = "csv-column-tag csv-column-tag--invalid";
+        tag.textContent = column;
+
+        problems.push([tag, ` 有 ${details.join("、")}`]);
     }
 
-    csvQualityMessage.textContent = problems.length === 0
-        ? "資料品質檢查通過：未發現欄位或格式問題。"
-        : `資料品質檢查未通過：${problems.join("；")}。`;
+    if (problems.length === 0) {
+        csvQualityMessage.textContent = "資料品質檢查通過：未發現欄位或格式問題。";
+        return;
+    }
+
+    csvQualityMessage.append("資料品質檢查未通過：");
+
+    problems.forEach((parts, index) => {
+        if (index > 0) csvQualityMessage.append("；");
+        csvQualityMessage.append(...parts);
+    });
+
+    csvQualityMessage.append("。");
 }
 
+//CSV 資料預覽呈現內容
 async function previewCsv(selectedFile) {
+    const version = ++checkVersion;
+    checkedFile = null;
+    predictHint.textContent = csvFileInput.files.length > 0
+    ? "請先按「檢查資料」，通過後才能執行分析。"
+    : "請先選擇 CSV，再按「檢查資料」。";
+    updatePredictButton();
+
     csvPreviewMessage.textContent = "正在讀取 CSV...";
+    csvColumnTags.replaceChildren();
     csvQualityMessage.textContent = "";
+    predictionResult.textContent = "";
+    predictHint.textContent = "正在檢查資料…";
 
     const formData = new FormData();
-    formData.append("file", selectedFile);  //送的是整個檔案
+    formData.append("file", selectedFile);
 
     try {
         const response = await fetch("./api/analysis/preview", {
@@ -411,19 +444,55 @@ async function previewCsv(selectedFile) {
         });
         const data = await response.json();
 
-        if(!response.ok) {
+        // 換檔或重新檢查後，不採用較早的回應
+        if (version !== checkVersion) return;
+
+        if (!response.ok) {
             throw new Error(
                 typeof data.detail === "string" ? data.detail : "無法讀取 CSV"
             );
         }
-        
-        csvPreviewMessage.textContent = `共 ${data.row_count} 筆資料。欄位:${data.columns.join("、")}`;
+
+        csvPreviewMessage.textContent =
+            `資料筆數：${data.row_count} 筆｜共 ${data.columns.length} 個欄位`;  //CSV 資料共幾筆
+
+        for (const column of data.columns) {  //欄位標籤呈現方式
+            const tag = document.createElement("span");
+            tag.className = "csv-column-tag";
+            tag.textContent = column;
+
+            const invalidCount = data.quality?.column_issues?.[column]?.invalid ?? 0;
+
+            if (invalidCount > 0) {
+                tag.classList.add("csv-column-tag--invalid");
+                tag.textContent = `${column}（${invalidCount} 筆無效）`;
+            }
+
+            csvColumnTags.append(tag);
+        }
         showCsvQuality(data.quality);
+
+        const quality = data.quality;
+        const passed = quality
+            && quality.missing_columns.length === 0
+            && quality.duplicate_columns.length === 0
+            && quality.wrong_width_rows === 0
+            && Object.values(quality.column_issues).every(
+                issue => issue.missing === 0 && issue.invalid === 0
+            );
+
+        if (passed) {
+            checkedFile = selectedFile;
+            updatePredictButton();
+            predictHint.textContent = "資料品質檢查通過，可以執行分析。";
+        } else {
+            predictHint.textContent = "資料品質檢查未通過。請依上方提示修正 CSV，再重新檢查。";
+        }
     } catch (error) {
-        console.error("CSV 預覽失敗 :", error);
-        csvPreviewMessage.textContent = `預覽失敗 : ${error.message}`;
+        if (version !== checkVersion) return;
+        csvPreviewMessage.textContent = `預覽失敗：${error.message}`;
+        predictHint.textContent = "未能完成檢查，請查看上方訊息後重試。";
     }
-    
 }
 
 analysisForm.addEventListener("submit", function (event) {  //監聽分析表單的提交事件
@@ -493,3 +562,80 @@ summaryCards.forEach(function (card) {  //對每個 summary-card 元素執行以
 
 document.addEventListener("DOMContentLoaded", loadSummary);  //DOMContentLoaded：HTML 結構載入完成時觸發
 //這個事件發生後，才執行 loadSummary 取得摘要資料
+
+let checkedFile = null;
+    let checkVersion = 0;
+    let isPredicting = false;
+
+    function updatePredictButton() {
+        predictButton.disabled = isPredicting
+            || !checkedFile
+            || checkedFile !== csvFileInput.files[0];
+    }
+
+    csvFileInput.addEventListener("change", function () {
+        checkVersion += 1;
+        checkedFile = null;
+        csvPreviewMessage.textContent = "";
+        csvColumnTags.replaceChildren();
+        csvQualityMessage.textContent = "";
+        predictionResult.textContent = "";
+        updatePredictButton();
+    });
+
+predictButton.addEventListener("click", async function () {
+    const file = csvFileInput.files[0];
+
+    if (!file) {
+        predictionResult.textContent = "請先選擇 CSV 檔案。";
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const version = checkVersion;
+    isPredicting = true;
+    updatePredictButton();
+    predictionResult.textContent = "正在執行分析…";
+
+
+    try {
+        const response = await fetch("./api/analysis/predict", {
+            method: "POST",
+            body: formData,
+        });
+        const data = await response.json();
+        if (version !== checkVersion) return;
+
+        if (!response.ok) {
+            const message = typeof data.detail === "string"
+                ? data.detail
+                : "無法執行分析，請確認 CSV 欄位是否正確。";
+            throw new Error(message);
+        }
+
+        const lines = [
+            `分析筆數：${data.row_count}`,
+            `疑似故障筆數：${data.flagged_count}`,
+            `判定門檻：${Number(data.threshold).toFixed(3)}`,
+        ];
+
+        if (data.top_flagged.length > 0) {
+            lines.push("", "故障分數最高的疑似紀錄（最多 5 筆）：");
+            for (const item of data.top_flagged) {
+                lines.push(
+                    `第 ${item.row_number} 筆：${item.failure_score.toFixed(4)}`
+                );
+            }
+        }
+
+        predictionResult.textContent = lines.join("\n");
+    } catch (error) {
+        if (version !== checkVersion) return;
+        predictionResult.textContent = `分析失敗：${error.message}`;
+    } finally {
+        isPredicting = false;
+        updatePredictButton();
+    }
+});

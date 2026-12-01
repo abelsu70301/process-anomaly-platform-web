@@ -298,3 +298,46 @@ body.sidebar-open footer {
     position: static; /* 選單按鈕不再自己固定，由整排一起置頂 */
     flex-shrink: 0;
 }
+
+/*執行分析按鈕和提示*/
+.predict-actions {
+    display: flex;
+    align-items: center;  /*提示和按鈕垂直置中*/
+    flex-wrap: wrap;
+    gap: 8px 12px;
+}
+
+.predict-actions #predictHint {
+    margin: 0;
+}
+
+/*資料預覽排版*/
+#csvPreviewMessage {
+    white-space: pre-line;  /*網頁顯示這個換行*/
+}
+
+/*CSV資料預覽，欄位標籤*/
+.csv-column-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    margin-bottom: 12px;
+}
+
+.csv-column-tags:empty {
+    display: none;
+}
+
+.csv-column-tag {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background-color: #e8f0fc;
+    color: #23466f;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+/*若有無效值，改成紅色呈現*/
+.csv-column-tag.csv-column-tag--invalid {
+    background-color: #fee2e2;
+    color: #991b1b;
+}
