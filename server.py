@@ -12,16 +12,24 @@ from authlib.integrations.starlette_client import OAuth
 from starlette.middleware.sessions import SessionMiddleware
 from authlib.integrations.base_client import OAuthError
 from httpx import HTTPError
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, JSONResponse
 import math
 from functools import lru_cache
 import joblib
 import pandas as pd
+from fastapi.openapi.docs import get_swagger_ui_html
 
 
 load_dotenv(Path(__file__).with_name(".env"))  #指的是「跟 server.py 同一層的 .env」
 
-app = FastAPI()  #建立名為 app 的應用程式物件
+
+app = FastAPI(  #建立名為 app 的應用程式物件
+    docs_url=None,  #只關閉原本的 Swagger 頁面，不會關掉 /openapi.json
+    redoc_url=None,
+    openapi_url=None,
+    servers=[{"url": ".", "description": "目前站點"}],   #. 則讓 Try it out 以 OpenAPI 文件所在的目錄為基準，所以公開站會保留專案路徑
+    root_path_in_servers=False,
+)
 
 app.add_middleware(
     SessionMiddleware,
@@ -423,6 +431,31 @@ def logout(request: Request):
 
     request.session.clear()
     return {"message": "已登出網站"}
+
+@app.get(
+    "/docs",
+    include_in_schema=False,
+    dependencies=[Depends(require_google_login)],
+)
+def swagger_docs():
+    response = get_swagger_ui_html(
+        openapi_url="./openapi.json",
+        title="製程異常分析輔助平台 API",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.get(
+    "/openapi.json",
+    include_in_schema=False,
+    dependencies=[Depends(require_google_login)],
+)
+def swagger_schema():
+    return JSONResponse(
+        content=app.openapi(),
+        headers={"Cache-Control": "no-store"},
+    )
 
 app.mount(  #掛載（掛接）一個子應用程式或服務到指定網址路徑
     "/",  #網站根網址
