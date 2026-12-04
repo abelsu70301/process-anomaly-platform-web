@@ -678,3 +678,8 @@ HTML 缺少 `readStorageButton`，導致 JavaScript 找不到對應元素並停�
 - **按「檢查資料」後沒有送出請求**：`checkVersion` 等共用狀態誤放在「執行分析」按鈕的事件函式內，`previewCsv()` 讀不到。把共用狀態和換檔事件移到點擊事件外，恢復品質檢查與按鈕解鎖流程。
 - **扭矩填入 `abc` 時，品質檢查回傳 500**：轉換數值時應捕捉 `ValueError`，不是 `csv.Error`。修正後，頁面會指出 `Torque [Nm]` 有無效值，且不開放分析。
 - **替品質訊息加上欄位標籤後，登入狀態卡住**：依瀏覽器 Console 的 `problems is not defined` 找到新版函式下方殘留的舊程式。刪除殘留段落後重新整理，確認登入狀態及品質檢查恢復，錯誤欄位也能顯示紅底。
+
+### 前端 JavaScript 拆檔
+
+- **拆出 `login.js` 後，共用的 `readJson()` 要放哪裡？** 登入、摘要卡片和 Session 測試都會呼叫它，所以函式只定義在 `app.js`，其他檔案保留呼叫。
+- **`login.js` 和 `session.js` 差在哪裡？** `login.js` 處理正式的 Google 登入畫面；`session.js` 保留原本隱藏的儲存與 Session 練習。實際登入狀態仍由 FastAPI 判定。

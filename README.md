@@ -141,8 +141,11 @@ WEB/
 │   ├── css/
 │   │   └── style.css
 │   ├── js/
-│   │   ├── app.js
-│   │   └── menu.js
+│   │   ├── app.js          # CSV 檢查、模型推論與結果呈現
+│   │   ├── menu.js         # 側邊選單與頁面切換
+│   │   ├── login.js        # Google 登入、登出與狀態顯示
+│   │   ├── summarycard.js  # 摘要卡片與詳情
+│   │   └── session.js      # 隱藏的儲存與 Session 測試
 │   └── index.html
 ├──models/
 │   └── ai4i_baseline.joblib
@@ -203,6 +206,6 @@ http://localhost:7777/
 
 ## 尚未完成
 
-- 顯示模型評估指標與單筆紀錄的可疑因子排序。
+- 補上整體可疑因子排名；目前已能查看單筆可疑因子，並在結果頁顯示模型評估指標。
 - 將上傳資料與分析結果保存至資料庫，並提供歷史查詢。
 - 驗證 W13 新增的模型推論流程能在課程公開站執行。
