@@ -352,6 +352,46 @@ async def predict_csv(file: UploadFile):
     ]
     flagged.sort(key=lambda item: item["failure_score"], reverse=True)
 
+    #讓第一筆帶上可疑因子
+    if flagged:
+        first = flagged[0]
+        row_index = first["row_number"] - 1
+
+        preprocessor = pipeline.named_steps["preprocessor"]
+        classifier = pipeline.named_steps["classifier"]
+
+        transformed = preprocessor.transform(inputs.iloc[[row_index]])
+        if hasattr(transformed, "toarray"):
+            transformed = transformed.toarray()
+
+        contributions = {}
+        for name, value, weight in zip(
+            preprocessor.get_feature_names_out(),
+            transformed[0],
+            classifier.coef_[0],
+        ):
+            group, _, feature = name.partition("__")
+            # Type 拆成了多個編碼欄位，顯示時合併回原始欄位
+            column = "Type" if group == "categorical" else feature
+            contributions[column] = (
+                contributions.get(column, 0.0) + float(value * weight)
+            )
+
+        ranked = sorted(
+            contributions.items(),
+            key=lambda item: item[1],
+            reverse=True,
+        )
+        first["top_factors"] = [
+            {
+                "column": column,
+                "value": records[row_index][column],
+                "contribution": contribution,
+            }
+            for column, contribution in ranked
+            if contribution > 0
+        ][:3]
+
     return {
         "row_count": len(records),
         "flagged_count": len(flagged),

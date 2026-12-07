@@ -44,22 +44,22 @@ themeButton.addEventListener("click", function () {  //addEventListener("click",
     }
 });
 
-//三張狀態卡片的區域
+//檢查資料按鈕事件，先檢查選擇檔案的格式
 analysisForm.addEventListener("submit", function (event) {  //監聽分析表單的提交事件
     event.preventDefault();  //阻止瀏覽器預設表單提交行為並重新整理頁面
 
     const selectedFile = csvFileInput.files[0];  //取得使用者選擇的第一個檔案
-
+    //檢查有無選檔
     if (!selectedFile) {  //若 user 沒有選擇檔案
         formMessage.textContent = "請先選擇 CSV 檔案";
         return;
     }
-
-    if (!selectedFile.name.toLowerCase().endsWith(".csv")) {  //如果使用者沒有選擇 CSV 檔案
+    //檢查檔案格式
+    if (!selectedFile.name.toLowerCase().endsWith(".csv")) {  //如果使用者不是選擇 CSV 檔案
         formMessage.textContent = "檔案格式錯誤，請選擇 CSV 檔案";  //在網頁上顯示錯誤訊息
         return;
     }
-
+    //檢查有無備註
     const engineerNote = engineerNoteInput.value.trim();  //value:取得輸入內容  //trim()：移除文字前後的空白  //取得工程師備註欄位的值，並去除前後空白
 
     if (engineerNote.length > 0 && engineerNote.length < 5) {  //如果工程師備註欄位有值且長度小於 5
@@ -68,105 +68,8 @@ analysisForm.addEventListener("submit", function (event) {  //監聽分析表單
     }
 
     formMessage.textContent = "";  //檢查通過後
-    previewCsv(selectedFile);  //呼叫，上傳 CSV 並顯示資料品質結果
+    previewCsv(selectedFile);  //呼叫 previewCsv()，上傳 CSV 並顯示資料品質結果
 });
-
-//選檔後更新檔名，只更新卡片上的檔名，尚未將檔案傳到伺服器
-function updateFileStatus() {  //建立一個函式，名稱為 updateFileStatus
-    const selectedFile = csvFileInput.files[0];  //取得使用者選擇的第一個檔案
-
-    if (selectedFile) {  //如果使用者有選擇檔案
-        fileStatus.textContent = `已選擇: ${selectedFile.name}`;  //更新顯示的文字，使用模板字串
-    } else {  //如果使用者沒有選擇檔案
-        fileStatus.textContent = "尚未上傳資料";  //顯示尚未上傳資料
-    }
-}
-
-// 監聽 CSV 檔案輸入欄位的變化
-csvFileInput.addEventListener("change", updateFileStatus);
-
-//傳送檔名和工程師備註 (目前沒有成功連到)\\\
-async function updateAnalysisStatus(selectedFile, engineerNote) {  //建立一個函式，名稱為 updateAnalysisStatus;async：表示這個函式裡會有需要等待的非同步操作
-    analysisStatus.textContent = "正在進行後端驗證...";  //更新顯示的文字為...
-
-    try {
-        const response = await fetch("./api/analysis/validate", {  //fetch()：前端用來發送 HTTP 請求的 API
-            method: "POST",  //指定使用 POST 方法
-            headers: {
-                "Content-Type": "application/json",  //告訴後端，請求內容是 JSON
-            },
-            body: JSON.stringify({  //將 JavaScript 物件轉換成 JSON 字串，，放進請求的 body
-                file_name: selectedFile.name,  //將使用者選擇的檔案名稱傳給後端
-                engineer_note: engineerNote,  //將工程師備註傳給後端
-            }),
-        });
-
-        const data = await response.json();  //response.json()：把 JSON 回應解析成 JavaScript 資料;data：儲存解析完成的資料
-
-        if (!response.ok) {
-            throw new Error(data.detail || `HTTP ${response.status}`);  //如果 HTTP 狀態不是 200~299，拋出錯誤，並使用 API 回傳的 detail 訊息
-        }
-
-        analysisStatus.textContent = data.message;  //data.message：取得回傳資料中的 message ;將 message 顯示在網頁的分析狀態卡片
-        console.log("後端驗證結果：", data);  //將 API 回傳資料顯示在瀏覽器 Console，方便檢查
-
-    } catch (error) {  //catch：接收 try 中發生的錯誤
-        console.error("後端驗證失敗：", error);  //將詳細錯誤顯示在 Console，方便開發者除錯
-        analysisStatus.textContent = `驗證失敗：${error.message}`;  //在網頁上顯示簡單的失敗訊息
-    }
-}
-
-//若檢查資料有問題，呈現方式
-function showCsvQuality(quality) {
-    csvQualityMessage.replaceChildren();
-
-    if (!quality) {
-        csvQualityMessage.textContent = "未取得資料品質檢查結果";
-        return;
-    }
-
-    const problems = [];  //陣列收集問題
-
-    if (quality.missing_columns.length > 0) {
-        problems.push([`缺少必要欄位：${quality.missing_columns.join("、")}`]);
-    }
-
-    if (quality.duplicate_columns.length > 0) {
-        problems.push([`欄位名稱重複：${quality.duplicate_columns.join("、")}`]);
-    }
-
-    if (quality.wrong_width_rows > 0) {
-        problems.push([`${quality.wrong_width_rows} 筆資料的欄位數與表頭不符`]);
-    }
-
-    for (const [column, issue] of Object.entries(quality.column_issues)) {
-        const details = [];
-
-        if (issue.missing > 0) details.push(`${issue.missing} 筆缺值`);
-        if (issue.invalid > 0) details.push(`${issue.invalid} 筆無效值`);
-        if (details.length === 0) continue;
-
-        const tag = document.createElement("span");  //span 單獨包住欄位名稱，所以可以只替那個名稱上色 ; createElement() 用來建立標籤
-        tag.className = "csv-column-tag csv-column-tag--invalid";
-        tag.textContent = column;
-
-        problems.push([tag, ` 有 ${details.join("、")}`]);
-    }
-
-    if (problems.length === 0) {
-        csvQualityMessage.textContent = "資料品質檢查通過：未發現欄位或格式問題。";
-        return;
-    }
-
-    csvQualityMessage.append("資料品質檢查未通過：");
-
-    problems.forEach((parts, index) => {  //problems 陣列收集問題，再把結果寫入 csvQualityMessage
-        if (index > 0) csvQualityMessage.append("；");
-        csvQualityMessage.append(...parts);
-    });
-
-    csvQualityMessage.append("。");
-}
 
 //CSV 資料預覽呈現內容，這裡真正送出檔案，上傳 CSV 並顯示資料品質檢查結果
 async function previewCsv(selectedFile) {
@@ -265,6 +168,89 @@ async function previewCsv(selectedFile) {
         predictionResult.textContent = "尚未執行分析";
         updatePredictButton();
     });
+
+//傳送檔名和工程師備註 (目前沒有成功連到)\\\
+async function updateAnalysisStatus(selectedFile, engineerNote) {  //建立一個函式，名稱為 updateAnalysisStatus;async：表示這個函式裡會有需要等待的非同步操作
+    analysisStatus.textContent = "正在進行後端驗證...";  //更新顯示的文字為...
+
+    try {
+        const response = await fetch("./api/analysis/validate", {  //fetch()：前端用來發送 HTTP 請求的 API
+            method: "POST",  //指定使用 POST 方法
+            headers: {
+                "Content-Type": "application/json",  //告訴後端，請求內容是 JSON
+            },
+            body: JSON.stringify({  //將 JavaScript 物件轉換成 JSON 字串，，放進請求的 body
+                file_name: selectedFile.name,  //將使用者選擇的檔案名稱傳給後端
+                engineer_note: engineerNote,  //將工程師備註傳給後端
+            }),
+        });
+
+        const data = await response.json();  //response.json()：把 JSON 回應解析成 JavaScript 資料;data：儲存解析完成的資料
+
+        if (!response.ok) {
+            throw new Error(data.detail || `HTTP ${response.status}`);  //如果 HTTP 狀態不是 200~299，拋出錯誤，並使用 API 回傳的 detail 訊息
+        }
+
+        analysisStatus.textContent = data.message;  //data.message：取得回傳資料中的 message ;將 message 顯示在網頁的分析狀態卡片
+        console.log("後端驗證結果：", data);  //將 API 回傳資料顯示在瀏覽器 Console，方便檢查
+
+    } catch (error) {  //catch：接收 try 中發生的錯誤
+        console.error("後端驗證失敗：", error);  //將詳細錯誤顯示在 Console，方便開發者除錯
+        analysisStatus.textContent = `驗證失敗：${error.message}`;  //在網頁上顯示簡單的失敗訊息
+    }
+}
+
+//若檢查資料有問題，呈現方式
+function showCsvQuality(quality) {
+    csvQualityMessage.replaceChildren();
+
+    if (!quality) {
+        csvQualityMessage.textContent = "未取得資料品質檢查結果";
+        return;
+    }
+
+    const problems = [];  //陣列收集問題
+
+    if (quality.missing_columns.length > 0) {
+        problems.push([`缺少必要欄位：${quality.missing_columns.join("、")}`]);
+    }
+
+    if (quality.duplicate_columns.length > 0) {
+        problems.push([`欄位名稱重複：${quality.duplicate_columns.join("、")}`]);
+    }
+
+    if (quality.wrong_width_rows > 0) {
+        problems.push([`${quality.wrong_width_rows} 筆資料的欄位數與表頭不符`]);
+    }
+
+    for (const [column, issue] of Object.entries(quality.column_issues)) {
+        const details = [];
+
+        if (issue.missing > 0) details.push(`${issue.missing} 筆缺值`);
+        if (issue.invalid > 0) details.push(`${issue.invalid} 筆無效值`);
+        if (details.length === 0) continue;
+
+        const tag = document.createElement("span");  //span 單獨包住欄位名稱，所以可以只替那個名稱上色 ; createElement() 用來建立標籤
+        tag.className = "csv-column-tag csv-column-tag--invalid";
+        tag.textContent = column;
+
+        problems.push([tag, ` 有 ${details.join("、")}`]);
+    }
+
+    if (problems.length === 0) {
+        csvQualityMessage.textContent = "資料品質檢查通過：未發現欄位或格式問題。";
+        return;
+    }
+
+    csvQualityMessage.append("資料品質檢查未通過：");
+
+    problems.forEach((parts, index) => {  //problems 陣列收集問題，再把結果寫入 csvQualityMessage
+        if (index > 0) csvQualityMessage.append("；");
+        csvQualityMessage.append(...parts);
+    });
+
+    csvQualityMessage.append("。");
+}
 
 //分析結果呈現，把結果變成摘要和優先清單
 function renderPredictionResult(data) {  //接收後端回傳的 data

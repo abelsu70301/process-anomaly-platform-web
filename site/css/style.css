@@ -76,6 +76,23 @@ aside nav a:hover {  /*a:hover 表示「滑鼠目前停留的超連結」*/
     color: #1d4ed8;
 }
 
+/* 首頁的「開始分析」入口 */
+.start-analysis-link {
+    display: inline-block;
+    padding: 10px 18px;
+    border-radius: 8px;
+    background-color: var(--color-primary);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.start-analysis-link:hover,
+.start-analysis-link:focus-visible {
+    background-color: var(--color-primary-dark);
+    color: #fff;
+}
+
 /*讓三張狀態卡片依可用寬度自動排列*/
 .summary-grid {
     display: grid;
@@ -266,6 +283,11 @@ body.sidebar-open footer {
     }
 }
 
+/* 側欄切換：未選中的畫面不顯示，也不佔版面 */
+[data-view][hidden] {
+    display: none !important;
+}
+
 /*登入區*/
 .header-auth {
     display: flex;
@@ -279,6 +301,7 @@ body.sidebar-open footer {
     margin: 0;
 }
 
+/*置頂工具列*/
 .top-bar {
     position: sticky;
     top: 0;
@@ -299,16 +322,12 @@ body.sidebar-open footer {
     flex-shrink: 0;
 }
 
-/*執行分析按鈕和提示*/
-.predict-actions {
-    display: flex;
-    align-items: center;  /*提示和按鈕垂直置中*/
-    flex-wrap: wrap;
-    gap: 8px 12px;
-}
-
-.predict-actions #predictHint {
-    margin: 0;
+/* 頁內導覽：跳轉時保留置頂工具列的空間，避免標題被遮住 */
+#home,
+#analysis,
+#results,
+#history {
+    scroll-margin-top: 80px;
 }
 
 /*資料預覽排版*/
@@ -340,4 +359,99 @@ body.sidebar-open footer {
 .csv-column-tag.csv-column-tag--invalid {
     background-color: #fee2e2;
     color: #991b1b;
+}
+
+/*執行分析按鈕和提示*/
+.predict-actions {
+    display: flex;
+    align-items: center;  /*提示和按鈕垂直置中*/
+    flex-wrap: wrap;
+    gap: 8px 12px;
+}
+
+.predict-actions #predictHint {
+    margin: 0;
+}
+
+/* 區分固定的模型評估與本次上傳的分析結果 */
+.model-evaluation {
+    border: 1px solid #64748b;
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-bottom: 24px;
+}
+
+.model-evaluation > summary {
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.result-subheading {
+    margin: 0 0 8px;
+}
+
+/* 模型評估指標卡片 */
+.model-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center; /* 整組居中，換行後也居中 */
+    gap: 12px;
+    margin: 16px 0;
+    padding: 0; /* 清掉左側內縮 */
+}
+
+.model-metrics .metric-card {
+    box-sizing: border-box;
+    width: min(100%, 180px);
+    padding: 14px 12px;
+    text-align: center;
+    border: 1px solid rgba(37, 99, 235, 0.35);
+    border-radius: 10px;
+    background: rgba(37, 99, 235, 0.10);
+}
+
+.model-metrics dt {
+    font-size: 0.9rem;
+}
+
+.model-metrics dt span {
+    display: block;
+    font-size: 0.8rem;
+}
+
+.model-metrics dd {
+    margin: 8px 0 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+/* 分析結果：優先排查清單紀錄表格 */
+#predictionResult table {
+    width: 100%;  /*讓表格撐滿結果區*/
+    border-collapse: collapse;
+}
+
+/* 可疑因子：依排名垂直排列，每個標籤各佔一行 */
+.factor-tags {
+    display: flex;
+    flex-direction: column;  /*讓標籤固定上下排列*/
+    align-items: flex-start;  /*讓底色只包住文字，不會撐滿整列*/
+    gap: 6px;
+    list-style: none;
+    padding: 0;
+    margin: 8px 0;
+}
+
+#predictionResult caption {
+    text-align: left;
+    font-weight: 600;
+    padding: 8px 0;
+}
+
+#predictionResult th,
+#predictionResult td {
+    padding: 8px 12px;
+    border-bottom: 1px solid #cbd5e1;
+    text-align: left;
 }
