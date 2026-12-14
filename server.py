@@ -18,6 +18,12 @@ from functools import lru_cache
 import joblib
 import pandas as pd
 from fastapi.openapi.docs import get_swagger_ui_html
+import logging
+from os import getenv
+import psycopg
+from psycopg.types.json import Jsonb
+from starlette.concurrency import run_in_threadpool
+from fastapi import Form
 
 
 load_dotenv(Path(__file__).with_name(".env"))  #指的是「跟 server.py 同一層的 .env」
@@ -273,8 +279,21 @@ def load_ai4i_model():
     # 只載入我們自己匯出的模型，不接受使用者上傳模型檔
     return joblib.load(MODEL_PATH)
 
+def save_analysis_history(owner_sub, file_name, engineer_note, result):
+    with psycopg.connect(getenv("HISTORY_DATABASE_URL"), connect_timeout=3) as conn:
+        run_id, = conn.execute(
+            """
+            INSERT INTO process_eer.web_analysis_history
+                (owner_sub, file_name, engineer_note, result)
+            VALUES (%s, %s, %s, %s)
+            RETURNING run_id
+            """,
+            (owner_sub, file_name, engineer_note, Jsonb(result)),
+        ).fetchone()
+    return str(run_id)
+
 @app.post("/api/analysis/predict", dependencies=[Depends(require_google_login)])
-async def predict_csv(file: UploadFile):
+async def predict_csv(request: Request, file: UploadFile, engineer_note: str = Form("")):
     text = await read_csv_upload(file)
 
     try:
@@ -392,11 +411,66 @@ async def predict_csv(file: UploadFile):
             if contribution > 0
         ][:3]
 
-    return {
+    result = {
         "row_count": len(records),
         "flagged_count": len(flagged),
         "threshold": threshold,
         "top_flagged": flagged[:5],
+    }
+
+    result["threshold"] = float(result["threshold"])
+
+    if not getenv("HISTORY_DATABASE_URL"):
+        return {**result, "history_saved": False}
+
+    try:
+        run_id = await run_in_threadpool(
+            save_analysis_history,
+            request.session["google_sub"],
+            file.filename or "upload.csv",
+            engineer_note.strip()[:200],
+            result,
+        )
+    except psycopg.Error as exc:
+        logging.getLogger(__name__).warning("歷史紀錄寫入失敗：%s", type(exc).__name__)
+        return {**result, "history_saved": False}
+
+    return {**result, "history_saved": True, "run_id": run_id}
+
+#歷史紀錄讀取
+@app.get("/api/analysis/history", dependencies=[Depends(require_google_login)])
+def get_analysis_history(request: Request, response: Response):
+    dsn = getenv("HISTORY_DATABASE_URL")
+    if not dsn:
+        raise HTTPException(status_code=503, detail="尚未設定歷史紀錄資料庫")
+
+    try:
+        with psycopg.connect(dsn, connect_timeout=3) as conn:
+            rows = conn.execute(
+                """
+                SELECT run_id, file_name, engineer_note, result, created_at
+                FROM process_eer.web_analysis_history
+                WHERE owner_sub = %s
+                ORDER BY run_id DESC
+                LIMIT 20
+                """,
+                (request.session["google_sub"],),
+            ).fetchall()  #WHERE owner_sub = %s:用的是目前登入者的 ID
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="暫時無法讀取歷史紀錄")
+
+    response.headers["Cache-Control"] = "private, no-store"
+    return {
+        "items": [
+            {
+                "run_id": str(run_id),
+                "file_name": file_name,
+                "engineer_note": note,
+                "result": result,
+                "created_at": created_at.isoformat(),
+            }
+            for run_id, file_name, note, result, created_at in rows
+        ]
     }
 
 #負責把瀏覽器送去 Google 選帳號，並且公開網址和localhost都可以

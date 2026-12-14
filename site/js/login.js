@@ -43,6 +43,7 @@ logoutButton.addEventListener("click", async function() {
     try {
         const response = await fetch("./api/auth/logout", { method: "POST"});  //呼叫 api
         await readJson(response);
+        window.dispatchEvent(new Event("analysis:logout"));  //登出時清掉畫面上的紀錄
         await loadLoginStatus();  //再查一次狀態
     } catch (error) {
         loginMessage.textContent = `登出失敗：${error.message}`;

@@ -28,3 +28,21 @@ document.addEventListener("keydown", function(event) {
             setSidebarOpen(false);  //再收起選單，避免焦點留在即將不能操作的區域
         }
 });
+
+//依網址切換畫面
+function showCurrentView() {
+    const views = document.querySelectorAll("[data-view]");
+    const requestedId = window.location.hash.slice(1);
+    const viewId = ["home", "analysis", "results", "history"].includes(requestedId)
+        ? requestedId
+        : "home";
+
+    for (const view of views) {
+        view.hidden = view.id !== viewId;
+    }
+
+    window.scrollTo(0, 0);
+}
+
+document.addEventListener("DOMContentLoaded", showCurrentView);
+window.addEventListener("hashchange", showCurrentView);

@@ -73,12 +73,12 @@ analysisForm.addEventListener("submit", function (event) {  //監聽分析表單
 
 //CSV 資料預覽呈現內容，這裡真正送出檔案，上傳 CSV 並顯示資料品質檢查結果
 async function previewCsv(selectedFile) {
-    const version = ++checkVersion;
-    checkedFile = null;
+    const version = ++checkVersion;  //增加 checkVersion， 用來辨認這次檢查是否已過期
+    checkedFile = null;  //清除 checkedFile
     predictHint.textContent = csvFileInput.files.length > 0
     ? "請先按「檢查資料」，通過後才能執行分析。"
     : "請先選擇 CSV，再按「檢查資料」。";
-    updatePredictButton();
+    updatePredictButton();  //先停用"執行分析"按鈕，check 檔案一致
 
     csvPreviewMessage.textContent = "正在讀取 CSV...";
     csvColumnTags.replaceChildren();  //replaceChildren() 沒有傳入新元素，因此會移除 csvColumnTags 裡所有舊的子元素，也就是清掉上次建立的欄位標籤
@@ -86,11 +86,11 @@ async function previewCsv(selectedFile) {
     predictionResult.textContent = "";  //清除上次的分析結果
     predictHint.textContent = "正在檢查資料…";
 
-    const formData = new FormData();  //FormData 建立可以包含檔案的表單資料
+    const formData = new FormData();  //FormData 建立可以傳送檔案的表單資料
     formData.append("file", selectedFile);  //append("file", selectedFile) 將檔案放進名為 file 的欄位
 
     try {
-        const response = await fetch("./api/analysis/preview", {  //fetch() 使用 POST 將檔案送到預覽 API
+        const response = await fetch("./api/analysis/preview", {  //發送 POST 請求，將檔案送到預覽 API
             method: "POST",
             body: formData,
         });
@@ -263,6 +263,19 @@ function renderPredictionResult(data) {  //接收後端回傳的 data
         `判定門檻：${Number(data.threshold).toFixed(3)}`;  //Number(...).toFixed(3) 把門檻轉成數字並顯示到小數三位
     predictionResult.append(summary);
 
+    // 顯示本次分析的歷史紀錄儲存狀態
+    const saveStatus = document.createElement("p");
+
+    if (data.history_saved === true) {
+        saveStatus.textContent =
+            `已儲存至歷史紀錄（分析編號：${data.run_id}）`;
+    } else {
+        saveStatus.textContent =
+            "分析已完成，但未儲存至歷史紀錄。";
+    }
+
+    predictionResult.append(saveStatus);
+
     if (data.top_flagged.length === 0) {  //就顯示沒有疑似紀錄
         const message = document.createElement("p");
         message.textContent = "本次模型未標記疑似故障紀錄。";
@@ -342,6 +355,7 @@ predictButton.addEventListener("click", async function () {
 
     const formData = new FormData();
     formData.append("file", file);
+    formData.append("engineer_note", engineerNoteInput.value.trim());
 
     const version = checkVersion;
     isPredicting = true;  //請求後端期間，isPredicting 設為 true
