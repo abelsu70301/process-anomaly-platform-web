@@ -996,3 +996,68 @@ HTML 的 ID 與 JavaScript 使用的名稱不一致，因此按鈕事件沒有�
 ### 本週心得
 
 資料品質通過只表示檔案符合模型的輸入條件，不代表製程正常。模型標記的「疑似故障」也不等於已確認故障；下一步要補上單筆紀錄的可疑因子排序，讓使用者知道哪些欄位值得優先排查。
+
+### 分析歷史紀錄（Analysis History）
+
+#### 1. 相關檔案
+
+| 檔案 | 用途 |
+|---|---|
+| server.py | 保存及查詢分析紀錄 |
+| site/index.html | 歷史紀錄頁面結構 |
+| site/js/app.js | 顯示分析結果與儲存狀態 |
+| site/js/history.js | 取得並呈現歷史紀錄 |
+| site/js/login.js | 登出後清除歷史紀錄 |
+
+#### 2. 保存分析結果
+
+執行分析時，前端透過 FormData 傳送 CSV 與工程師備註。
+
+```javascript
+formData.append("file", file);
+formData.append("engineer_note", engineerNoteInput.value.trim());
+```
+
+後端完成模型推論後，呼叫 save_analysis_history()，透過 psycopg 將結果保存至 PostgreSQL。
+
+回傳 history_saved 告知前端儲存狀態，成功時另外回傳 run_id。
+
+#### 3. 查詢歷史紀錄
+
+切換至歷史紀錄頁面時，透過 hashchange 事件呼叫 loadHistory()。
+
+```javascript
+const response = await fetch("./api/analysis/history", {
+    cache: "no-store",
+});
+```
+
+後端確認登入狀態後，依照目前使用者的 google_sub 查詢最近 20 筆分析紀錄。
+
+#### 4. 動態呈現資料
+
+```javascript
+const { items } = await response.json();
+```
+
+使用 for...of 逐筆讀取分析紀錄，搭配 document.createElement() 建立 DOM 元素。
+
+透過 details 與 summary 實作可展開及收合的歷史紀錄，顯示：
+
+- CSV 檔案名稱與分析時間。
+- 分析筆數及疑似故障筆數。
+- 判定門檻。
+- 工程師備註。
+- 優先排查清單及可疑因子。
+
+#### 5. 登出與畫面更新
+
+登出成功後，透過自訂事件通知歷史紀錄頁面清除資料。
+
+```javascript
+window.dispatchEvent(new Event("analysis:logout"));
+```
+
+history.js 監聽此事件，清除歷史紀錄列表，並顯示重新登入提示。
+
+後續預計加入 TableView 分頁及實驗結果比較功能。

@@ -683,3 +683,23 @@ HTML 缺少 `readStorageButton`，導致 JavaScript 找不到對應元素並停�
 
 - **拆出 `login.js` 後，共用的 `readJson()` 要放哪裡？** 登入、摘要卡片和 Session 測試都會呼叫它，所以函式只定義在 `app.js`，其他檔案保留呼叫。
 - **`login.js` 和 `session.js` 差在哪裡？** `login.js` 處理正式的 Google 登入畫面；`session.js` 保留原本隱藏的儲存與 Session 練習。實際登入狀態仍由 FastAPI 判定。
+
+### 分析歷史紀錄整合
+
+原本模型推論結果僅顯示於網頁，重新整理後無法再次查看，因此透過 AI 協助規劃分析結果的保存及查詢流程。
+
+#### 1. 前後端資料傳遞
+
+透過 AI 協助理解 FormData 如何同時傳送 CSV 與工程師備註，以及如何使用 history_saved 區分分析成功與資料庫儲存成功。
+
+#### 2. 動態顯示歷史紀錄
+
+使用 fetch() 取得後端回傳的 JSON，透過 JavaScript 動態建立 DOM，並使用 details 與 summary 呈現可展開的分析結果。
+
+#### 3. 登出後的資料清除
+
+透過自訂事件 analysis:logout 通知歷史紀錄頁面清除資料，並使用 Request ID 避免較早發出的請求覆蓋目前畫面。
+
+#### 學習心得
+
+了解如何將網站操作、API Request、PostgreSQL 與 DOM 更新整合，使分析結果可以跨頁面及重新登入後再次查詢。
