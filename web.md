@@ -1061,3 +1061,130 @@ window.dispatchEvent(new Event("analysis:logout"));
 history.js 監聽此事件，清除歷史紀錄列表，並顯示重新登入提示。
 
 後續預計加入 TableView 分頁及實驗結果比較功能。
+
+---
+
+## W14：Google 登入與後端 API 整合
+
+### 1. 前後端服務整合
+
+WEB 與 DB 分別使用 FastAPI 建立服務。
+
+WEB 使用 httpx.AsyncClient 向 DB API 發送 HTTP Request，並透過 DB_API_BASE_URL 管理後端服務網址。
+
+主要共用函式：
+
+| Function | 用途 |
+|---|---|
+| fetch_db_api() | 向 DB API 取得資料 |
+| sync_google_member() | 將 Google 會員資料同步至 DB |
+| require_google_login() | 檢查網站登入狀態 |
+
+### 2. Google 登入流程
+
+1. 使用者點擊 index.html 的登入按鈕。
+2. login.js 監聽 click 事件。
+3. 導向 /auth/google/login。
+4. server.py 的 google_login() 導向 Google 授權頁面。
+5. Google 完成授權後回到 /auth/google/callback。
+6. google_callback() 取得使用者資料並執行白名單驗證。
+7. 呼叫 sync_google_member() 同步會員資料。
+8. DB 回傳 mid 與 is_active。
+9. WEB 建立登入 Session。
+10. 重新導向網站並更新登入畫面。
+
+### 3. Google 帳號白名單
+
+透過環境變數管理允許登入的 Google 帳號與網域。
+
+- GOOGLE_ALLOWED_EMAIL
+- GOOGLE_ALLOWED_HD
+
+同時確認 email_verified 為 True。
+
+若帳號不符合設定，則回傳 403 Forbidden。
+
+### 4. 會員資料同步
+
+使用 httpx.AsyncClient 呼叫 DB 的會員同步 API。
+
+```python
+response = await client.post(
+    f"{DB_API_BASE_URL}/api/auth/sync",
+    json=member_data,
+    headers=headers
+)
+```
+
+透過 X-Internal-Key 進行服務之間的驗證。
+
+### 5. Session 登入狀態
+
+會員同步成功後，將識別資訊保存至 Session。
+
+```python
+request.session["google_sub"] = user_info["sub"]
+request.session["member_id"] = member["mid"]
+```
+
+前端透過：
+
+```javascript
+const response = await fetch("./api/auth/me");
+```
+
+取得目前登入狀態。
+
+回傳範例：
+
+```json
+{
+    "logged_in": true,
+    "member_id": 2
+}
+```
+
+login.js 根據 logged_in 更新登入按鈕、登出按鈕及提示文字。
+
+### 6. 功能存取限制
+
+透過 FastAPI Dependency：
+
+```python
+Depends(require_google_login)
+```
+
+檢查 Session 是否具有 google_sub 與 member_id。
+
+需要登入的功能包含：
+
+- CSV 資料預覽與品質檢查。
+- 模型推論。
+- 個人分析歷史紀錄。
+- WEB API 文件。
+
+### 7. 登出功能
+
+前端發送：
+
+```http
+POST /api/auth/logout
+```
+
+後端確認請求來源後，使用：
+
+```python
+request.session.clear()
+```
+
+清除登入 Session。
+
+前端透過 analysis:logout 自訂事件清除歷史紀錄畫面，並重新取得登入狀態。
+
+### 8. 首頁摘要 API 串接
+
+原本由 WEB 直接提供的首頁摘要資料，改由 DB Summary Router 提供。
+
+summarycard.js 發送 fetch() 請求後，由 WEB 的 fetch_db_api() 向 DB FastAPI 取得 JSON，再回傳至前端更新畫面。
+
+目前摘要 API 使用固定資料，動態摘要列為後續改善項目。

@@ -133,6 +133,23 @@ Web Programming 課程實作專案。
 - 資料預覽顯示筆數與欄位標籤，有無效值的欄位以紅底標示。
 - 分析結果顯示分析筆數、疑似故障筆數、判定門檻，以及分數最高的最多 5 筆疑似紀錄。
 
+### W14：Google 登入與後端 API 整合
+
+- 將 WEB 與 DB FastAPI 分別使用不同 Port 執行。
+- 使用 httpx.AsyncClient 呼叫 DB API。
+- 整合首頁 Summary API。
+- 整合 Google OAuth 登入與指定帳號白名單。
+- 登入成功後同步 PostgreSQL 會員資料。
+- 使用 Session 保存 google_sub 與 member_id。
+- 限制未登入使用者存取分析及歷史紀錄功能。
+- 登出後清除登入 Session 與歷史紀錄畫面。
+
+| Service | Port |
+|---|---|
+| WEB FastAPI | 7777 |
+| DB FastAPI | 7778 |
+| PostgreSQL | 5432 |
+
 #### 分析歷史紀錄整合
 
 - 將模型推論結果保存至 PostgreSQL。

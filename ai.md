@@ -703,3 +703,33 @@ HTML 缺少 `readStorageButton`，導致 JavaScript 找不到對應元素並停�
 #### 學習心得
 
 了解如何將網站操作、API Request、PostgreSQL 與 DOM 更新整合，使分析結果可以跨頁面及重新登入後再次查詢。
+
+---
+
+## W14：Google 登入與前後端整合
+
+### 1. WEB 與 DB 的 Port 衝突
+
+整合過程中出現無法確認登入狀態及 401 錯誤。
+
+透過 AI 協助檢查兩個 FastAPI 的啟動設定，將 WEB 與 DB 分別設定為 7777 與 7778，避免服務衝突。
+
+### 2. 登入 API 的功能分工
+
+發現 WEB 與 DB 都具有 /api/auth/me，因此透過 AI 協助理解兩者的差異。
+
+WEB 使用 Google OAuth 與 Session 管理網站登入狀態，DB 原有的 JWT 驗證則保留課堂實作。
+
+網站登入完成後，另外透過 /api/auth/sync 同步會員資料。
+
+### 3. Google 身分與平台會員編號
+
+透過 AI 協助理解 google_sub 與 member_id 的差異。
+
+google_sub 為 Google 提供的帳號識別碼，member_id 則為平台資料庫建立的會員編號。
+
+登入成功後將兩者保存至 Session，供後續功能使用。
+
+### W14 學習心得
+
+本週透過 Google 登入整合，了解瀏覽器、JavaScript、FastAPI、HTTP Request、Session 與 PostgreSQL 之間的資料傳遞流程。

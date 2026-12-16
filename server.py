@@ -11,6 +11,7 @@ import os
 from authlib.integrations.starlette_client import OAuth
 from starlette.middleware.sessions import SessionMiddleware
 from authlib.integrations.base_client import OAuthError
+import httpx  #讓 Python 可以向另一個 API 發送 HTTP Request 的套件
 from httpx import HTTPError
 from fastapi.responses import RedirectResponse, JSONResponse
 import math
@@ -58,62 +59,148 @@ class AnalysisRequest(BaseModel):  #建立名為 AnalysisRequest 的資料模型
     file_name: str = Field(min_length=5)  #file_name 欄位，字串型態，最短 5 個字元
     engineer_note: str = Field(default="", max_length=200)  #engineer_note 欄位，字串型態，預設空字串，最長 200 個字元
 
-SUMMARY_DETAILS = {  #三筆資料
-    "fileStatus": {
-        "title": "資料狀態說明",
-        "description": "目前尚未上傳及讀取 csv 資料。"
-    },
-    "analysisStatus": {
-        "title": "分析狀態說明",
-        "description": "目前使用公開 API 測試前端請求，尚未執行真正的異常分析。"
-    },
-    "historyStatus": {
-        "title": "歷史紀錄說明",
-        "description": "目前尚未連接資料，因此沒有可讀取的分析紀錄。"
+# ===== DB API 連線設定 =====
+DB_API_BASE_URL = getenv(
+    "DB_API_BASE_URL",
+    "http://127.0.0.1:7778"
+).rstrip("/")
+
+# 取得 WEB 與 DB 之間的內部驗證金鑰
+INTERNAL_API_KEY = getenv("INTERNAL_API_KEY")
+
+
+# ===== 共用 DB API GET 請求 =====
+async def fetch_db_api(path: str):
+
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+
+            response = await client.get(
+                f"{DB_API_BASE_URL}{path}"
+            )
+
+            response.raise_for_status()
+
+            return response.json()
+
+    except httpx.HTTPStatusError as exc:
+
+        raise HTTPException(
+            status_code=exc.response.status_code,
+            detail="DB API 回傳錯誤"
+        ) from exc
+
+    except httpx.RequestError as exc:
+
+        raise HTTPException(
+            status_code=502,
+            detail="無法連線至 DB API"
+        ) from exc
+
+# ===== 同步 Google 會員資料至 DB =====
+
+async def sync_google_member(user_info):
+
+    # 確認是否設定內部金鑰
+    if not INTERNAL_API_KEY:
+        raise HTTPException(
+            status_code=500,
+            detail="尚未設定內部 API 金鑰"
+        )
+
+    # 整理 Google 提供的會員資料
+    member_data = {
+        "google_sub": user_info["sub"],
+        "email": user_info["email"].strip().lower(),
+        "name": user_info.get("name")
     }
-}  #使用 dictionary 保存三張卡片各自的詳細說明
 
-@app.get("/api/summary")  # @app.get：建立一個接收 GET Request 的 API  # "/api/summary"：這個 API 的網址路徑
-def get_summary():  # get_summary：處理 /api/summary 請求的 Python 函式  # 回傳三張摘要卡片
-
-    return {
-        "cards": [
-            {
-                "element_id": "fileStatus",
-                "name": "資料狀態",
-                "value": "尚未上傳資料"
-            },
-            {
-                "element_id": "analysisStatus",
-                "name": "分析狀態",
-                "value": "等待執行分析"
-            },
-            {
-                "element_id": "historyStatus",
-                "name": "歷史紀錄",
-                "value": "尚未連接歷史紀錄資料"
-            }
-        ]
+    # 將內部金鑰放入 HTTP Header
+    headers = {
+        "X-Internal-Key": INTERNAL_API_KEY
     }
-    # Python 的 dictionary 會由 FastAPI 自動轉換成 JSON
 
-@app.get("/api/summary/{element_id}")  #{element_id} 是路徑參數，會依請求網址改變
-def get_summary_detail(element_id: str):  # element_id: str 表示接收到的 element_id 必須是字串  #回傳被點擊卡片的詳細內容
+    try:
+        async with httpx.AsyncClient(
+            timeout=5.0,
+            trust_env=False
+        ) as client:
 
-    detail = SUMMARY_DETAILS.get(element_id)  #使用網址中的 element_id 尋找對應的詳細資料
+            # 呼叫 DB 的會員同步 API
+            response = await client.post(
+                f"{DB_API_BASE_URL}/api/auth/sync",
+                json=member_data,
+                headers=headers
+            )
 
-    if detail is None:  #如果 dictionary 中沒有這個 element_id
+            response.raise_for_status()
 
+            member = response.json()
+
+            if (
+                not isinstance(member, dict)
+                or type(member.get("mid")) is not int
+                or member.get("is_active") is not True
+            ):
+                raise HTTPException(
+                    status_code=502,
+                    detail="會員資料回傳異常"
+                )
+
+            return member
+
+    except httpx.HTTPStatusError as exc:
+
+        if exc.response.status_code == 403:
+            raise HTTPException(
+                status_code=403,
+                detail="會員同步遭拒，請確認帳號或內部驗證設定"
+            ) from exc
+
+        raise HTTPException(
+            status_code=502,
+            detail="會員同步失敗"
+        ) from exc
+
+    except (httpx.RequestError, ValueError) as exc:
+
+        raise HTTPException(
+            status_code=502,
+            detail="無法取得 DB 會員資料"
+        ) from exc
+
+
+# ===== 首頁摘要 API =====
+@app.get("/api/summary")
+async def get_summary():
+
+    return await fetch_db_api("/api/summary")
+
+
+@app.get("/api/summary/{element_id}")
+async def get_summary_detail(element_id: str):
+
+    if element_id not in {
+        "fileStatus",
+        "analysisStatus",
+        "historyStatus"
+    }:
         raise HTTPException(
             status_code=404,
             detail="找不到指定的摘要資料"
-        )  #回傳 HTTP 404，讓前端知道找不到資料
+        )
 
-    return detail  #找到資料時，自動轉換成 JSON
+    return await fetch_db_api(
+        f"/api/summary/{element_id}"
+    )
 
 #共用函式
 def require_google_login(request: Request):
-    if not request.session.get("google_sub"):
+
+    if not (
+        request.session.get("google_sub")
+        and request.session.get("member_id")
+    ):
         raise HTTPException(status_code=401, detail="請使用 Google 登入")
 
 @app.post("/api/analysis/validate", dependencies=[Depends(require_google_login)])  #Depends(...) 會讓 FastAPI 在執行這兩個端點的函式前先檢查 Session
@@ -517,8 +604,17 @@ async def google_callback(request: Request):
 
         raise HTTPException(status_code=403, detail="此 Google 帳號不在名單內")
 
+    # 清除原本的登入狀態
     request.session.clear()
+
+    # Google 身分驗證通過後，同步會員資料至 DB
+    member = await sync_google_member(user_info)
+
+    # 儲存 Google 身分識別碼
     request.session["google_sub"] = user_info["sub"]
+
+    # 儲存平台會員編號
+    request.session["member_id"] = member["mid"]
 
     return RedirectResponse(
         url="../../#analysis",
@@ -529,8 +625,16 @@ async def google_callback(request: Request):
 #查詢登入狀態的 API
 @app.get("/api/auth/me")
 def get_login_status(request: Request, response: Response):
+
     response.headers["Cache-Control"] = "no-store"
-    return {"logged_in": bool(request.session.get("google_sub"))}
+
+    return {
+        "logged_in": bool(
+            request.session.get("google_sub")
+            and request.session.get("member_id")
+        ),
+        "member_id": request.session.get("member_id")
+    }
 
 #登出
 @app.post("/api/auth/logout")
