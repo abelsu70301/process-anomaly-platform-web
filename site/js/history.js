@@ -1,104 +1,190 @@
-(() => {  //建立一個立即執行的匿名函式，外層括號表示定義並立即執行函式
-    const message = document.getElementById("historyStatusMessage");  //取得歷史紀錄內文元素
-    const list = document.getElementById("historyList");  //取得歷史紀錄列表元素
-    let requestId = 0;  //設定請求編號，辨識目前是哪一次歷史紀錄請求
+(() => {
+    const message = document.getElementById("historyStatusMessage");
+    const list = document.getElementById("historyList");
+    const historyResult = document.getElementById("historyResult");
 
-    //負責向伺服器取得歷史紀錄並更新畫面
-    async function loadHistory() {  //宣告
-        const currentRequest = ++requestId;  //每次請求執行，編號+1，currentRequest紀錄
-        list.replaceChildren();  //清除歷史紀錄清單中的所有舊項目，讓重新載入時不會保留上一批資料
+    // 避免舊請求覆蓋最新資料
+    let requestId = 0;
 
-        if (window.location.hash !== "#history") return;  //檢查瀏覽器網址的 hash 是否為 #history，若否直接end
-        message.textContent = "正在讀取歷史紀錄…";
+    // 建立實驗歷史紀錄表格
+    function renderHistoryTable(items) {
+        list.replaceChildren();
 
-        try {  //開始嘗試執行可能發生錯誤的程式，失敗跳到 catch
-            const response = await fetch("./api/analysis/history", {  //向server發送 api GET request
-                cache: "no-store",  //表示不使用瀏覽器快取，確保取得最新資料
+        const container = document.createElement("div");
+        container.className = "experiment-table-container";
+
+        const table = document.createElement("table");
+        table.className = "experiment-table history-table";
+
+        const thead = document.createElement("thead");
+        const headerRow = document.createElement("tr");
+
+        const headers = [
+            "批次 ID",
+            "執行時間",
+            "資料集",
+            "實驗組數",
+            "訓練次數",
+            "操作"
+        ];
+
+        // 建立表格標題
+        headers.forEach(text => {
+            const th = document.createElement("th");
+            th.textContent = text;
+            headerRow.append(th);
+        });
+
+        thead.append(headerRow);
+
+        const tbody = document.createElement("tbody");
+
+        // 逐筆建立實驗批次資料
+        for (const item of items) {
+            const row = document.createElement("tr");
+
+            const time = new Date(
+                item.created_at
+            ).toLocaleString("zh-TW");
+
+            const values = [
+                `#${item.batch_id}`,
+                time,
+                item.file_name,
+                `${item.experiment_count} 組`,
+                `${item.fit_count} 次`
+            ];
+
+            values.forEach(value => {
+                const td = document.createElement("td");
+                td.textContent = value;
+                row.append(td);
             });
-            if (currentRequest !== requestId) return;  //比對本次請求編號和最新請求編號是否相同
 
-            if (response.status === 401) {  //若是 HTTP狀態碼
-                message.textContent = "請先登入，再查看歷史紀錄。";  //顯示
-                return;
-            }
-            if (!response.ok) throw new Error();  //若回傳不是成功狀態碼代表 !true，throw 拋出錯誤跳到 catch
+            // 建立查看結果按鈕
+            const actionCell = document.createElement("td");
 
-            const { items } = await response.json();  //將 server 回傳的JSON轉成JS物件，使用解構賦值取得物件中的 items 陣列
-            if (currentRequest !== requestId) return;  //再次確認是否為最新請求
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "history-view-btn";
+            button.textContent = "查看結果";
 
-        //把每筆歷史紀錄做成可點開的詳情
-        for (const item of items) {  //使用 for...of 迴圈逐筆讀取 item; items 是server回傳的歷史紀錄陣列
-            const result = item.result;  //從目前紀錄中取得分析結果物件
-            const time = new Date(item.created_at).toLocaleString("zh-TW");  //將 server 回傳時間轉成date且用中文格式顯示
+            button.addEventListener("click", () => {
 
-            const row = document.createElement("li"); //建立外層清單項目 <li>，一筆歷史紀錄的容器
-            const details = document.createElement("details");  //建立 HTML 原生可展開收合元件 <details>
-            const summary = document.createElement("summary");  //<summary> 是點擊後可展開或收合 <details> 的標題列
-            summary.textContent = `${item.file_name}｜${time}`;  //摺疊狀態下顯示檔案名稱及分析時間
-            details.append(summary);  //將標題列加入可展開區塊中，展開時的標題
+                // 移除其他批次的選取效果
+                tbody.querySelectorAll("tr").forEach(tr => {
+                    tr.classList.remove("history-selected");
+                });
 
-            const overview = document.createElement("p");  //建立一個段落元素 <p>，顯示分析結果總覽
-            overview.textContent =
-                `分析 ${result.row_count} 筆｜疑似故障 ${result.flagged_count} 筆` +
-                `｜判定門檻：${result.threshold}`;  //顯示總分析筆數、疑似故障筆數及判定門檻
-            details.append(overview);  //將分析結果總覽加入可展開區塊
+                // 標示目前選擇的實驗批次
+                row.classList.add("history-selected");
 
-            const note = document.createElement("p");  //建立另一個段落元素，顯示工程師備註
-            note.textContent = `工程師備註：${item.engineer_note || "未填寫"}`;  //|| "未填寫" 表示備註為空字串、null 或其他無效空值時，顯示「未填寫」
-            details.append(note);
+                // 重用原本的實驗結果顯示函式
+                renderExperimentResult(item, historyResult);
 
-            const title = document.createElement("h3");  //建立三級標題元素
-            title.textContent = "優先排查清單";
-            details.append(title);
+                // 加入目前查看的批次資訊
+                const batchTitle = document.createElement("h3");
 
-            const flagged = result.top_flagged ?? [];
-            if (flagged.length === 0) {
-                const empty = document.createElement("p");
-                empty.textContent = "這次沒有疑似故障紀錄。";
-                details.append(empty);
-            } else {
-                const ranking = document.createElement("ol");
+                batchTitle.textContent =
+                    `歷史實驗 #${item.batch_id}｜${item.file_name}`;
 
-                for (const record of flagged) {
-                    const entry = document.createElement("li");
-                    entry.textContent =
-                        `第 ${record.row_number} 筆｜故障分數 ${record.failure_score.toFixed(4)}`;
+                historyResult.prepend(batchTitle);
 
-                    if (record.top_factors?.length) {
-                        const factors = document.createElement("ul");
-                        for (const factor of record.top_factors) {
-                            const line = document.createElement("li");
-                            line.textContent = `${factor.column}：${factor.value}`;
-                            factors.append(line);
-                        }
-                        entry.append(factors);
-                    }
+                // 自動捲動至歷史實驗結果
+                historyResult.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start"
+                });
+            });
 
-                    ranking.append(entry);
-                }
-
-                details.append(ranking);
-            }
-
-            row.append(details);
-            list.append(row);
+            actionCell.append(button);
+            row.append(actionCell);
+            tbody.append(row);
         }
 
-            message.textContent = items.length
-                ? `顯示最近 ${items.length} 筆紀錄。`
-                : "目前沒有已保存的分析紀錄。";
-        } catch {
+        table.append(thead, tbody);
+        container.append(table);
+        list.append(container);
+    }
+
+    // 向 WEB 後端取得實驗歷史紀錄
+    async function loadHistory() {
+        const currentRequest = ++requestId;
+
+        // 清除先前資料
+        list.replaceChildren();
+        historyResult.replaceChildren();
+
+        // 只有進入歷史紀錄頁才執行查詢
+        if (window.location.hash !== "#history") return;
+
+        message.textContent = "正在讀取實驗歷史紀錄…";
+
+        try {
+            const response = await fetch(
+                "./api/analysis/experiment/history",
+                {
+                    cache: "no-store"
+                }
+            );
+
+            // 確認仍為最新請求
+            if (currentRequest !== requestId) return;
+
+            if (response.status === 401) {
+                message.textContent =
+                    "請先登入，再查看實驗歷史紀錄。";
+                return;
+            }
+
+            if (response.status === 403) {
+                message.textContent =
+                    "目前無權限查看實驗歷史紀錄。";
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error("歷史紀錄查詢失敗");
+            }
+
+            const { items } = await response.json();
+
+            if (currentRequest !== requestId) return;
+
+            if (items.length === 0) {
+                message.textContent =
+                    "目前沒有已保存的實驗紀錄。";
+                return;
+            }
+
+            // 顯示歷史紀錄表格
+            renderHistoryTable(items);
+
+            message.textContent =
+                `顯示最近 ${items.length} 次實驗紀錄。`;
+
+        } catch (error) {
             if (currentRequest === requestId) {
-                message.textContent = "無法讀取歷史紀錄，請稍後重試。";
+                message.textContent =
+                    "無法讀取實驗歷史紀錄，請稍後重試。";
             }
         }
     }
 
+    // 切換頁面時重新確認是否需要查詢
     window.addEventListener("hashchange", loadHistory);
+
+    // 登出時清除個人實驗紀錄
     window.addEventListener("analysis:logout", () => {
         ++requestId;
+
         list.replaceChildren();
-        message.textContent = "請先登入，再查看歷史紀錄。";
+        historyResult.replaceChildren();
+
+        message.textContent =
+            "請先登入，再查看實驗歷史紀錄。";
     });
+
+    // 重新整理網站時也能正確載入
     loadHistory();
 })();

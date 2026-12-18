@@ -15,6 +15,7 @@ const csvPreviewMessage = document.getElementById("csvPreviewMessage");  //CSV�
 const csvColumnTags = document.getElementById("csvColumnTags");  //CSV欄位標籤
 const csvQualityMessage = document.getElementById("csvQualityMessage");  //資料品質檢查結果
 const predictButton = document.getElementById("predictButton");  //執行分析按鈕
+const thresholdInput = document.getElementById("thresholdInput");  //取得判定門檻輸入欄位
 const predictionResult = document.getElementById("predictionResult");  //本次分析結果呈現區
 const predictHint = document.getElementById("predictHint");  //資料分析最下方，下一步的提示
 
@@ -153,11 +154,18 @@ async function previewCsv(selectedFile) {
     let checkVersion = 0;
     let isPredicting = false;
 
-    function updatePredictButton() {  //只要正在分析、尚未檢查，或「通過檢查的檔案」和「現在選的檔案」不是同一個，按鈕就保持停用
-        predictButton.disabled = isPredicting
-            || !checkedFile
-            || checkedFile !== csvFileInput.files[0];
+    function updatePredictButton() {
+
+    predictButton.disabled = isPredicting
+        || !checkedFile
+        || checkedFile !== csvFileInput.files[0];
+
+    //同步更新實驗按鈕
+    if (typeof updateExperimentButton === "function") {
+
+        updateExperimentButton();
     }
+}
 
     csvFileInput.addEventListener("change", function () {  //選擇新檔案時
         checkVersion += 1;
@@ -356,6 +364,20 @@ predictButton.addEventListener("click", async function () {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("engineer_note", engineerNoteInput.value.trim());
+
+    //檢查判定門檻是否符合輸入規則
+    if (!thresholdInput.checkValidity()) {
+        thresholdInput.reportValidity();
+        return;
+    }
+
+    //取得使用者輸入的門檻
+    const threshold = thresholdInput.value.trim();
+
+    //有輸入才傳送，留空則使用模型預設值
+    if (threshold !== "") {
+        formData.append("threshold", threshold);
+    }
 
     const version = checkVersion;
     isPredicting = true;  //請求後端期間，isPredicting 設為 true

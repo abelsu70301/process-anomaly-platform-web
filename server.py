@@ -25,6 +25,10 @@ import psycopg
 from psycopg.types.json import Jsonb
 from starlette.concurrency import run_in_threadpool
 from fastapi import Form
+from experiment import run_experiment
+import json  # 將前端傳入的 JSON 字串轉換成 Python 資料結構
+import hashlib  # 計算 CSV 內容的 SHA-256 識別碼
+from datetime import datetime  # 產生預設實驗名稱
 
 
 load_dotenv(Path(__file__).with_name(".env"))  #指的是「跟 server.py 同一層的 .env」
@@ -380,7 +384,16 @@ def save_analysis_history(owner_sub, file_name, engineer_note, result):
     return str(run_id)
 
 @app.post("/api/analysis/predict", dependencies=[Depends(require_google_login)])
-async def predict_csv(request: Request, file: UploadFile, engineer_note: str = Form("")):
+async def predict_csv(
+    request: Request,
+    file: UploadFile,
+    engineer_note: str = Form(""),
+    threshold: float | None = Form(  #接受浮點數且允許沒有輸入，Form()接收前端表單資料
+        default=None,
+        ge=0,  # 大於或等於 0
+        le=1  #	小於或等於 1
+    )
+):
     text = await read_csv_upload(file)
 
     try:
@@ -390,7 +403,9 @@ async def predict_csv(request: Request, file: UploadFile, engineer_note: str = F
 
     pipeline = model["pipeline"]
     features = model["feature_columns"]
-    threshold = model["threshold"]
+    # 使用者未指定門檻時，使用模型原本的預設值
+    if threshold is None:
+        threshold = float(model["threshold"])
     records = []
 
     try:
@@ -523,6 +538,220 @@ async def predict_csv(request: Request, file: UploadFile, engineer_note: str = F
         return {**result, "history_saved": False}
 
     return {**result, "history_saved": True, "run_id": run_id}
+
+# 將實驗結果傳送至 DB FastAPI 保存
+async def save_experiment_to_db(
+    member_id: int,
+    file_name: str,
+    csv_text: str,
+    result: dict
+):
+
+    # 確認內部 API 金鑰已設定
+    if not INTERNAL_API_KEY:
+        raise RuntimeError("尚未設定內部 API 金鑰")
+
+    # 根據讀取後的 CSV 文字內容產生一組 64 位十六進位識別碼
+    file_hash = hashlib.sha256(
+        csv_text.encode("utf-8")
+    ).hexdigest()
+
+    # 使用目前時間建立預設實驗名稱
+    experiment_name = (
+        f"AI4I 實驗分析 "
+        f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    )
+
+    # 整理 DB Schema 所需要的資料
+    payload = {
+        "member_id": member_id,
+        "experiment_name": experiment_name,
+        "file_name": file_name,
+        "file_hash": file_hash,
+        "seed": result["seed"],
+        "n_splits": result["n_splits"],
+        "train_size": result["train_size"],
+        "test_size": result["test_size"],
+        "fit_count": result["fit_count"],
+        "results": result["results"],
+        "note": ""
+    }  # HTTP Request 要傳送給 DB 的實際資料內容
+
+    # WEB 與 DB 之間使用內部金鑰進行驗證
+    headers = {
+        "X-Internal-Key": INTERNAL_API_KEY
+    }
+
+    # 建立非同步 HTTP Client
+    async with httpx.AsyncClient(
+        timeout=10.0,
+        trust_env=False
+    ) as client:
+
+        # 呼叫 DB 的實驗保存 API
+        response = await client.post(
+            f"{DB_API_BASE_URL}/api/experiments",
+            json=payload,
+            headers=headers
+        )
+
+        # 如果 DB 回傳錯誤狀態碼，產生例外
+        response.raise_for_status()
+
+        # 將 DB 回傳的 JSON 轉為 Python Dictionary
+        saved_data = response.json()
+
+        # 確認保存結果格式正確
+        if (
+            not isinstance(saved_data, dict)
+            or type(saved_data.get("batch_id")) is not int
+            or not isinstance(saved_data.get("run_oids"), list)
+            or len(saved_data["run_oids"]) != len(result["results"])
+        ):
+            raise ValueError("DB 回傳的實驗保存資料異常")
+
+        return saved_data
+
+# 執行單組或多組機器學習實驗
+@app.post(
+    "/api/analysis/experiment",
+    dependencies=[Depends(require_google_login)]
+)
+async def experiment_csv(
+    request: Request,  #需要取得登入者的 Session
+    file: UploadFile,
+    configs: str = Form(...)
+):
+
+    # 從登入 Session 取得會員 ID
+    member_id = request.session.get("member_id")
+
+    if type(member_id) is not int or member_id <= 0:
+        raise HTTPException(
+            status_code=401,
+            detail="請重新登入"
+        )
+
+    # 使用原本的 CSV 讀取函式
+    csv_text = await read_csv_upload(file)
+
+    # 將前端 JSON 字串轉換成 Python 資料結構
+    try:
+        experiment_configs = json.loads(configs)
+
+    except json.JSONDecodeError as error:
+        raise HTTPException(
+            status_code=400,
+            detail="實驗設定 JSON 格式錯誤"
+        ) from error
+
+    try:
+        # 將模型訓練交給執行緒池處理
+        result = await run_in_threadpool(
+            run_experiment,
+            csv_text,
+            experiment_configs
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        ) from error
+
+    # 實驗完成後，呼叫 DB API 保存實驗結果
+    try:
+        saved_data = await save_experiment_to_db(
+            member_id=member_id,
+            file_name=file.filename or "dataset.csv",
+            csv_text=csv_text,
+            result=result
+        )
+
+    except (httpx.HTTPError, ValueError, RuntimeError) as error:
+
+        # 記錄保存錯誤，方便後續除錯
+        logging.getLogger(__name__).warning(
+            "實驗保存失敗：%s",
+            error
+        )
+
+        # 即使無法確認保存成功，仍然回傳模型運算結果
+        return {
+            **result,
+            "history_saved": False
+        }
+
+    # 保存成功後，回傳實驗結果及資料庫識別碼
+    return {
+        **result,
+        "history_saved": True,
+        "batch_id": saved_data["batch_id"],
+        "dataset_oid": saved_data["dataset_oid"],
+        "model_oid": saved_data["model_oid"],
+        "run_oids": saved_data["run_oids"]
+    }
+
+# 查詢目前登入會員的實驗歷史紀錄
+@app.get(
+    "/api/analysis/experiment/history",
+    dependencies=[Depends(require_google_login)]
+)
+async def get_experiment_history(request: Request, response: Response):
+
+    # 從登入 Session 取得會員 ID
+    member_id = request.session.get("member_id")
+
+    if type(member_id) is not int or member_id <= 0:
+        raise HTTPException(
+            status_code=401,
+            detail="請重新登入"
+        )
+
+    # 確認內部 API 金鑰已設定
+    if not INTERNAL_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="尚未設定內部 API 金鑰"
+        )
+
+    try:
+        # 由 WEB 後端向 DB 後端請求實驗紀錄
+        async with httpx.AsyncClient(
+            timeout=10.0,
+            trust_env=False
+        ) as client:
+
+            db_response = await client.get(
+                f"{DB_API_BASE_URL}/api/experiments",
+                params={"member_id": member_id},
+                headers={
+                    "X-Internal-Key": INTERNAL_API_KEY
+                }
+            )
+
+        if db_response.status_code == 403:
+            raise HTTPException(
+                status_code=403,
+                detail="無法取得實驗紀錄，請確認存取權限"
+            )
+
+        # 確認 DB API 回應成功
+        db_response.raise_for_status()
+
+        # 將 JSON 回應轉換成 Python dictionary
+        data = db_response.json()
+
+    except (httpx.HTTPError, ValueError) as error:
+        raise HTTPException(
+            status_code=502,
+            detail="目前無法讀取實驗歷史紀錄"
+        ) from error
+
+    # 避免瀏覽器快取個人實驗資料
+    response.headers["Cache-Control"] = "no-store"
+
+    return data
 
 #歷史紀錄讀取
 @app.get("/api/analysis/history", dependencies=[Depends(require_google_login)])

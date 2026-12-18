@@ -29,20 +29,53 @@ document.addEventListener("keydown", function(event) {
         }
 });
 
-//依網址切換畫面
+// 根據網址 hash 切換網站頁面
 function showCurrentView() {
     const views = document.querySelectorAll("[data-view]");
+
+    // 取得網址 # 後方的頁面名稱
     const requestedId = window.location.hash.slice(1);
-    const viewId = ["home", "analysis", "results", "history"].includes(requestedId)
+
+    // 平台目前開放的頁面
+    const allowedViews = [
+        "home",
+        "analysis",
+        "experiment",
+        "history"
+    ];
+
+    // 若網址不符合現有頁面，預設顯示首頁
+    const viewId = allowedViews.includes(requestedId)
         ? requestedId
         : "home";
 
+    // 只顯示目前選擇的頁面
     for (const view of views) {
         view.hidden = view.id !== viewId;
     }
 
+    // 標示側邊選單目前所在的頁面
+    const links = document.querySelectorAll("#sidebar nav a");
+
+    for (const link of links) {
+        const isCurrent =
+            link.getAttribute("href") === `#${viewId}`;
+
+        link.classList.toggle("active", isCurrent);
+
+        if (isCurrent) {
+            link.setAttribute("aria-current", "page");
+        } else {
+            link.removeAttribute("aria-current");
+        }
+    }
+
+    // 切換頁面後回到頂端
     window.scrollTo(0, 0);
 }
 
+// 第一次載入網站
 document.addEventListener("DOMContentLoaded", showCurrentView);
+
+// 網址 hash 改變時切換頁面
 window.addEventListener("hashchange", showCurrentView);

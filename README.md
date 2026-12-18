@@ -1,3 +1,5 @@
+https://github.com/abelsu70301/process-anomaly-platform-web
+
 # 製程異常分析輔助平台
 
 Web Programming 課程實作專案。
@@ -8,9 +10,54 @@ Web Programming 課程實作專案。
 
 ## 專案說明
 
-本專案預計建立一個可以透過瀏覽器操作的製程異常分析輔助平台。
+本專案為製程異常分析輔助平台，整合 Web Programming 與 Database Systems 兩門課程的實作內容。
 
-使用者可以上傳製程量測資料，系統將進行資料品質檢查、異常分類、模型評估與可疑因子排序，協助工程師縮小異常排查範圍。
+平台目前以 AI4I 2020 Predictive Maintenance Dataset 為實驗資料，透過瀏覽器進行資料品質檢查、機器學習實驗、模型評估與可疑因子分析。
+
+本學期以建立自己可以使用的實驗工具為主要目標，讓使用者能夠在相同資料切分條件下，比較不同實驗參數對設備故障辨識能力的影響，並保存實驗結果，作為後續研究與分析的基礎。
+
+### 主要功能
+
+| 功能 | 說明 |
+|---|---|
+| Google 登入 | 使用指定 Google 帳號登入及登出 |
+| 資料管理 | 上傳 CSV、預覽欄位及檢查資料品質 |
+| 實驗設定 | 支援 1～5 組實驗參數設定 |
+| 模型訓練 | 使用 Logistic Regression 及分層五折交叉驗證 |
+| 實驗比較 | 比較 Accuracy、Precision、Recall、F1-score |
+| 資料視覺化 | 支援表格排序及比較圖表同步更新 |
+| 可疑因子分析 | 顯示高風險樣本及個別樣本的可疑因子排名 |
+| 結果匯出 | 支援實驗備註、PNG 圖表及 CSV 結果下載 |
+| 歷史紀錄 | 保存並查詢個人最近 10 次實驗結果 |
+
+### 平台操作流程
+
+1. 使用 Google 帳號登入平台。
+2. 上傳符合 AI4I 2020 欄位格式的 CSV。
+3. 預覽資料並進行資料品質檢查。
+4. 設定實驗組數、判定門檻及類別權重。
+5. 執行模型訓練與交叉驗證。
+6. 比較模型評估指標及視覺化圖表。
+7. 查看高風險樣本與可疑因子排名。
+8. 匯出實驗結果或透過歷史紀錄重新查看。
+
+### 實驗環境與設定
+
+| 項目 | 設定 |
+|---|---|
+| Dataset | AI4I 2020 |
+| Model | Logistic Regression |
+| Target | Machine failure |
+| Train / Test | 80% / 20% |
+| Cross Validation | Stratified 5-fold |
+| Random State | 32631 |
+| Class Weight | None、balanced |
+| Threshold | 使用者自訂 |
+| Maximum Experiments | 5 組 |
+
+目前實驗比較使用訓練集內的五折交叉驗證平均結果，保留測試集尚未用於本次參數比較。
+
+可疑因子排名依據個別樣本的數值特徵對模型判斷的正向貢獻計算，作為後續排查參考，不直接代表實際故障原因。
 
 ## 目前進度
 
@@ -150,6 +197,53 @@ Web Programming 課程實作專案。
 | DB FastAPI | 7778 |
 | PostgreSQL | 5432 |
 
+### W15：機器學習實驗平台與歷史紀錄整合
+
+#### 實驗分析功能
+
+- 將原本固定模型推論的操作流程調整為可自行設定參數的實驗分析平台。
+- 新增 experiment.py，負責資料驗證、前處理、模型訓練及評估。
+- 使用 JavaScript 動態建立實驗參數設定介面。
+- 支援新增、移除及重設實驗組，最多可設定 5 組。
+- 提供 Threshold 與 Class Weight 參數設定。
+- 使用固定 Random State 及 Stratified 5-fold 交叉驗證。
+- 相同訓練設定共用模型預測分數，減少重複訓練。
+
+#### 實驗結果與視覺化
+
+- 顯示 Accuracy、Precision、Recall 及 F1-score。
+- 支援點擊表格欄位進行升冪、降冪及原始順序切換。
+- 標示各項評估指標的最高值。
+- 使用 HTML Canvas 繪製實驗比較圖表。
+- 圖表依照表格排序同步更新。
+- 支援輸入實驗備註及下載 PNG、CSV。
+
+#### 高風險樣本與可疑因子分析
+
+- 使用交叉驗證各折的驗證集預測分數進行排序。
+- 顯示各組達到判定門檻的前 5 筆高風險樣本。
+- 顯示實際故障標籤及模型判斷結果。
+- 依據 Logistic Regression 係數及標準化後的數值特徵，計算個別樣本的特徵貢獻。
+- 顯示正向貢獻最高的前 3 個數值特徵。
+- 支援切換實驗組別及展開樣本詳細資訊。
+
+#### WEB 與 DB 實驗資料整合
+
+- 透過 httpx.AsyncClient 呼叫 DB FastAPI。
+- 使用登入 Session 中的 member_id 識別實驗執行者。
+- 透過內部 API 金鑰驗證後端服務請求。
+- 保存實驗批次、資料集、模型、參數與評估結果。
+- 查詢目前登入會員最近 10 次實驗紀錄。
+- 重用 renderExperimentResult() 顯示歷史實驗結果，無須重新訓練模型。
+
+#### 網站操作流程調整
+
+- 將側邊選單整理為首頁、資料管理、實驗分析及歷史紀錄。
+- 使用 URL Hash 與 data-view 控制頁面切換。
+- 新增目前所在頁面的選單標示。
+- 隱藏舊版固定模型預測介面，保留原有程式供後續使用。
+- 隱藏尚未整合實際資料的摘要卡片。
+
 #### 分析歷史紀錄整合
 
 - 將模型推論結果保存至 PostgreSQL。
@@ -165,26 +259,55 @@ Web Programming 課程實作專案。
 WEB/
 ├── site/
 │   ├── css/
-│   │   └── style.css
+│   │   └── style.css            # 網站樣式、RWD、深色模式
 │   ├── js/
-│   │   ├── app.js          # CSV 檢查、模型推論與結果呈現
-│   │   ├── menu.js         # 側邊選單與頁面切換
-│   │   ├── login.js        # Google 登入、登出與狀態顯示
-│   │   ├── summarycard.js  # 摘要卡片與詳情
-│   │   └── session.js      # 隱藏的儲存與 Session 測試
-│   └── index.html
-├──models/
-│   └── ai4i_baseline.joblib
-│
+│   │   ├── app.js               # CSV 上傳、資料檢查及原有預測功能
+│   │   ├── menu.js              # 側邊選單與頁面切換
+│   │   ├── login.js             # Google 登入、登出及狀態顯示
+│   │   ├── summarycard.js       # 摘要卡片與詳細資訊
+│   │   ├── session.js           # 瀏覽器儲存及 Session 測試
+│   │   ├── experiment.js        # 實驗設定、API 串接及結果呈現
+│   │   ├── experiment-chart.js  # 實驗比較圖表及匯出相關功能
+│   │   └── history.js           # 實驗歷史紀錄查詢與呈現
+│   └── index.html               # 網站主要頁面
+├── models/
+│   └── ai4i_baseline.joblib     # 原有固定推論模型
 ├── .gitignore
-├── README.md
-├── ai.md
-├── requirements.txt
-├── server.py
-└── web.md
+├── README.md                    # 專案說明
+├── ai.md                        # AI Coding 學習紀錄
+├── requirements.txt             # Python 套件需求
+├── server.py                    # WEB FastAPI 後端服務
+├── experiment.py                # 機器學習實驗模組
+└── web.md                       # Web Programming 學習紀錄
 ```
 
-`venv` 為本機虛擬環境，已透過 `.gitignore` 排除，不會上傳至 GitHub。
+`venv` 與 `.env` 為本機環境及設定檔，不上傳至 GitHub。
+
+### 系統架構
+
+| 層級 | 使用技術 | 主要用途 |
+|---|---|---|
+| Frontend | HTML、CSS、JavaScript | 使用者操作介面及結果呈現 |
+| WEB Backend | FastAPI、HTTPX | 登入管理、檔案處理及 API 串接 |
+| Machine Learning | pandas、NumPy、scikit-learn | 資料前處理、模型訓練及評估 |
+| DB Backend | FastAPI、SQLAlchemy | 會員同步、實驗資料保存及查詢 |
+| Database | PostgreSQL | 保存會員、資料集、模型及實驗結果 |
+
+### 主要 API
+
+| Method | API | 功能 |
+|---|---|---|
+| GET | `/api/auth/me` | 確認登入狀態 |
+| POST | `/api/auth/logout` | 登出平台 |
+| POST | `/api/analysis/preview` | CSV 資料預覽及品質檢查 |
+| POST | `/api/analysis/experiment` | 執行機器學習實驗 |
+| GET | `/api/analysis/experiment/history` | 查詢實驗歷史紀錄 |
+
+### 相關專案
+
+本專案與資料庫系統課程共同開發，DB FastAPI 負責會員資料同步及實驗資料管理。
+
+- [Process Anomaly Platform DB](https://github.com/abelsu70301/process-anomaly-platform-db)
 
 ## 首次安裝
 
@@ -230,8 +353,27 @@ http://localhost:7777/
 - `ai.md`：重要的 AI 協作、問題排查與驗證紀錄
 - `requirements.txt`：Python 套件與版本紀錄
 
-## 尚未完成
+## 後續改善方向
 
-- 補上整體可疑因子排名；目前已能查看單筆可疑因子，並在結果頁顯示模型評估指標。
-- 將上傳資料與分析結果保存至資料庫，並提供歷史查詢。
-- 驗證 W13 新增的模型推論流程能在課程公開站執行。
+### 機器學習實驗
+
+- 擴充 Random Forest、XGBoost 等分類模型。
+- 加入更多模型參數及 GridSearchCV 自動參數搜尋。
+- 加入保留測試集的最終模型評估。
+- 新增混淆矩陣（Confusion Matrix）視覺化。
+- 擴充整體特徵重要度及個別樣本的可解釋性分析。
+
+### 資料管理與歷史紀錄
+
+- 完善原始資料集保存及版本管理。
+- 支援多份資料集與不同模型的交叉比較。
+- 新增實驗名稱及備註修改功能。
+- 新增歷史紀錄搜尋、篩選及分頁。
+- 擴充不同實驗批次之間的比較功能。
+
+### 網站介面
+
+- 整合實際資料至動態摘要卡片。
+- 改善實驗分析儀表板及操作介面。
+- 驗證完整實驗流程於課程公開站的執行情況。
+- 後續配合課程學習 React，評估前端元件化設計。

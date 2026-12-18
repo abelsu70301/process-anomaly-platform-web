@@ -35,7 +35,11 @@
     <header>  <!--表示頁面或區塊頂端的內容-->
         <section id="home" data-view>  <!--<section> 是一個有主題的內容區塊-->  <!--data-view 是自訂資料屬性-->
             <h1>製程異常分析輔助平台</h1> <!--"h"代表heading標題/"h1"是網頁最重要的第一層標題-->
-            <p>上傳製程量測資料，取得異常分類結果與可疑因子排名。</p> <!--p 代表 paragraph（段落），適合放一般說明文字-->
+            <p>
+                透過製程量測資料與機器學習方法，
+                比較不同實驗參數對設備故障辨識能力的影響，
+                並提供高風險樣本與可疑因子排名，協助後續分析與排查。
+            </p> <!--p 代表 paragraph（段落），適合放一般說明文字-->
             <a href="#analysis" class="start-analysis-link">開始分析</a>  <!--頁內連結-->
         </section>
     </header>
@@ -46,8 +50,8 @@
 
             <nav> <!--放置網站導覽連結-->
                 <a href="#home">首頁</a>
-                <a href="#analysis">資料分析</a> <!--a:超連結--> <!--href="#analysis"：跳到 id="analysis" 的區塊-->
-                <a href="#results">分析結果</a>
+                <a href="#analysis">資料管理</a> <!--a:超連結--> <!--href="#analysis"：跳到 id="analysis" 的區塊-->
+                <a href="#experiment">實驗分析</a>
                 <a href="#history">歷史紀錄</a>
             </nav>
         </aside>
@@ -104,10 +108,15 @@
             </section>
 
             <section id="analysis" data-view hidden> <!-- 具有特定主題的內容區塊 -->  <!--data-view 代表它參與頁面切換-->
-                <h2>資料分析</h2> <!-- 第二層標題，層級低於 h1 -->
+                <h2>資料管理</h2> <!-- 第二層標題，層級低於 h1 -->
+
+                <p>
+                    上傳 AI4I 2020 製程資料，檢查資料欄位、
+                    資料筆數及資料品質，作為後續機器學習實驗的輸入。
+                </p>
 
                 <!--介面狀態卡片-->
-                <div class="summary-grid">  <!--<article>：一篇可以獨立理解的內容區塊-->  <!--summary-grid：之後控制整組卡片排列-->
+                <div class="summary-grid" hidden>  <!--<article>：一篇可以獨立理解的內容區塊-->  <!--summary-grid：之後控制整組卡片排列-->
                     <article class="summary-card">
                         <h3>資料狀態</h3>
                         <p id="fileStatus">尚未上傳資料</p>  <!--fileStatus 是我們自己命名的 ID;file 表示檔案;status 表示狀態-->
@@ -124,7 +133,7 @@
                     </article>
                 </div>
 
-                <div class="summary-detail" id="summaryDetail">  <!--顯示使用者點擊摘要卡片後取得的詳細資料-->
+                <div class="summary-detail" id="summaryDetail" hidden>  <!--顯示使用者點擊摘要卡片後取得的詳細資料-->
 
                     <h3 id="summaryDetailTitle">摘要詳情</h3>  <!--顯示詳細資料的標題-->
 
@@ -137,11 +146,14 @@
                     <input type="file" id="csvFile" name="csvFile" accept=".csv" required>  <!--required：表示此欄位為必填-->
 
                     <p> <!--把提醒內容包成一個完整段落-->
-                        <strong>提醒：</strong> <!--表示重要內容，通常會顯示成粗體-->
-                        <small>請選擇 CSV 檔案，按「檢查資料」後會顯示欄位名稱與資料筆數。此步驟只做預覽，不執行異常分析</small> <!--表示補充或次要資訊，通常會顯示成較小文字-->
+                        <strong>資料格式說明：</strong> <!--表示重要內容，通常會顯示成粗體-->
+                        <small>請上傳符合 AI4I 2020 欄位格式的 CSV，
+                            並包含 Machine failure 故障標籤。
+                            按下「檢查資料」後，可查看資料筆數、欄位及品質檢查結果。
+                        </small> <!--表示補充或次要資訊，通常會顯示成較小文字-->
                     </p>
 
-                    <div class="form-field">
+                    <div class="form-field" hidden>
                         <label for="engineerNote">工程師備註：</label>
                         <textarea id="engineerNote" name="engineerNote" rows="4" maxlength="200" placeholder="請輸入分析條件或現場觀察記錄"></textarea>
                         <!--可輸入多行文字-->  <!--rows="4" 是初始可見高度的行數設定-->
@@ -160,21 +172,134 @@
                     <div id="csvColumnTags" class="csv-column-tags"></div>  <!--csvColumnTags:欄位做成標籤方式呈現-->
                     <p id="csvQualityMessage" role="status"></p>  <!--顯示資料品質檢查通過或問題說明-->
                     <!--aria-live="polite"：文字更新時，讀屏工具可以在適當時機讀出新訊息-->
+                    <div class="experiment-navigation">
+                        <a href="#experiment" class="start-analysis-link">
+                            前往實驗分析 →
+                        </a>
+                    </div>
                 </section>
 
-                <div class="predict-actions">
-                    <p>分析模型：AI4I Logistic Regression（使用模型內建的判定門檻）</p>
+                <!-- 舊版固定模型預測功能，保留供後續使用 -->
+                <div class="predict-actions" hidden>
+                    <h3>分析設定</h3>
+
+                    <p>分析模型：AI4I Logistic Regression</p>
+
+                    <div class="threshold-setting">
+                        <label for="thresholdInput">
+                            判定門檻（Threshold）
+                        </label>
+
+                        <input
+                            type="number"
+                            id="thresholdInput"
+                            name="threshold"
+                            min="0"
+                            max="1"
+                            step="0.001"
+                            placeholder="使用模型預設值"
+                        >
+
+                        <p>
+                            可輸入 0～1 之間的數值，留空則使用模型預設門檻。
+                            當故障分數大於或等於門檻時，判定為疑似故障。
+                        </p>
+                    </div>
                     <button type="button" id="predictButton" disabled
-                            aria-describedby="predictHint">執行分析</button>
+                            aria-describedby="predictHint">執行預測</button>
                             <!--disabled 讓按鈕初始不可按-->  <!--aria-describedby="predictHint" 把按鈕和提示段落關聯起來-->
                     <p id="predictHint" aria-live="polite">請先選擇 CSV，再按「檢查資料」。</p>  <!--predictHint:會顯示目前應做的下一步-->
                 </div>
             </section>
-            <section id="results" data-view hidden>
+
+            <!-- 機器學習實驗設定 -->
+            <section id="experiment" class="experiment-panel" data-view hidden>
+
+                <h2>實驗分析</h2>
+
+                <p>
+                    使用 AI4I 2020 資料訓練邏輯迴歸模型，
+                    透過分層五折交叉驗證，比較不同判定門檻與類別權重
+                    對設備故障辨識能力的影響。
+                </p>
+
+                <p>
+                    每次可設定 1 至 5 組實驗，
+                    並查看模型評估指標、高風險樣本及可疑因子排名。
+                </p>
+
+                <p>
+                    <a href="#analysis">← 返回資料管理</a>
+                </p>
+
+                <!-- 共用實驗設定 -->
+                <h4>共用實驗設定（General Settings）</h4>
+
+                <div class="experiment-common">
+
+                    <div class="experiment-info">
+                        <span>亂數種子（Random State）</span>
+                        <strong>32631</strong>
+                    </div>
+
+                    <div class="experiment-info">
+                        <span>交叉驗證（Cross Validation）</span>
+                        <strong>Stratified 5-fold</strong>
+                    </div>
+
+                    <div class="experiment-info">
+                        <span>資料切分（Train / Test）</span>
+                        <strong>80% / 20%</strong>
+                    </div>
+
+                </div>
+
+                <!-- 實驗組合設定 -->
+                <div class="experiment-heading">
+
+                    <h4>實驗參數設定（Configurations）</h4>
+
+                    <!-- 顯示目前實驗組數 -->
+                    <span id="experimentCount">1 / 5 組</span>
+
+                </div>
+
+                <!-- 由 JavaScript 動態建立各組實驗設定 -->
+                <div id="experimentGroups"></div>  <!--是一個空的容器，之後根據 user 操作建立輸入欄位）-->
+
+                <!-- 實驗操作按鈕 -->
+                <div class="experiment-actions">
+
+                    <button type="button" id="addExperimentButton">
+                        ＋ 新增實驗組
+                    </button>
+
+                    <button type="button" id="resetExperimentButton">
+                        重設參數
+                    </button>
+
+                    <button type="button" id="experimentButton" disabled>
+                        執行實驗
+                    </button>
+
+                </div>
+
+                <!-- 顯示實驗執行狀態 -->
+                <p id="experimentMessage" role="status">
+                    請先上傳包含 Machine failure 標籤的 CSV。
+                </p>
+
+                <!-- 顯示實驗結果 -->
+                <div id="experimentResult"></div>
+
+            </section>
+            <!-- 舊版固定模型預測結果，保留供後續使用 -->
+            <section id="results" hidden>
                 <h2>分析結果</h2>
                     <details class="model-evaluation">  <!--<details> 和 <summary> 組成原生可展開／收合區域-->
                         <summary>模型評估</summary>
 
+                        <p>以下為模型原始測試集的評估結果，不會隨本次自訂判定門檻重新計算。</p>
                         <p>評估資料：AI4I 保留測試集，共 2,000 筆，未用於模型訓練或選擇判定門檻</p>
                         <p>模型：邏輯迴歸（Logistic Regression）｜評估時的判定門檻：0.028</p>
 
@@ -206,9 +331,21 @@
             </section>
 
             <section id="history" data-view hidden>
-                <h2>歷史紀錄</h2>
-                <p id="historyStatusMessage" role="status">尚未讀取歷史紀錄。</p>
-                <ul id="historyList"></ul>
+                <h2>實驗歷史紀錄</h2>
+
+                <p>
+                    查看最近 10 次實驗的參數設定、模型評估結果及可疑因子排名。
+                </p>
+
+                <p id="historyStatusMessage" role="status">
+                    尚未讀取實驗紀錄。
+                </p>
+
+                <!-- 實驗歷史列表 -->
+                <div id="historyList"></div>
+
+                <!-- 顯示選擇的歷史實驗結果 -->
+                <div id="historyResult"></div>
             </section>
         </main>
     </div>
@@ -220,7 +357,7 @@
     <dialog id="loginNotice" aria-describedby="loginNoticeTitle">  <!--是 HTML 原生對話框，初始沒有顯示-->
         <h2 id="loginNoticeTitle">登入與個資使用說明</h2>
         <p>請使用已獲授權的學校 Google 帳號登入。本網站使用 Google 回傳的帳號資訊確認身分與存取權限，不會接收你的 Google 密碼</p>
-        <p>網站會使用 Cookie 維持都入狀態。按下「登出」只會登出本網站，不會登出 Google 帳號</p>
+        <p>網站會使用 Cookie 維持登入狀態。按下「登出」只會登出本網站，不會登出 Google 帳號</p>
 
         <form method="dialog" class="form-actions">  <!--<form method="dialog"> 是對話框的特殊表單用法-->
             <button type="submit" autofocus>取消</button>  <!--autofocus 表示對話框開啟時，優先把焦點放到「取消」按鈕-->
@@ -228,12 +365,14 @@
         </form>
     </dialog>
 
-    <script src="./js/app.js?v=33"></script>  <!--?v 不會改變檔案內容，只會讓瀏覽器把它視為新版資源，重新下載 JavaScript-->
-    <script src="./js/menu.js?v=2"></script>
+    <script src="./js/app.js?v=34"></script>  <!--?v 不會改變檔案內容，只會讓瀏覽器把它視為新版資源，重新下載 JavaScript-->
+    <script src="./js/menu.js?v=3"></script>
     <script src="./js/login.js?v=1"></script>
     <script src="./js/summarycard.js?v=1"></script>
     <script src="./js/session.js?v=1"></script>
-    <script src="./js/history.js?v=1"></script>
+    <script src="./js/experiment-chart.js?v=3"></script>  <!-- 實驗圖表及下載功能 -->
+    <script src="./js/experiment.js?v=5"></script>  <!-- 實驗參數設定及 API 串接 -->
+    <script src="./js/history.js?v=2"></script>
     <!--<script>：載入或撰寫JavaScript/src="app.js"：指定載入同一資料夾中的 app.js/放在 /body前面，是為了讓瀏覽器先讀完 HTML 內容再執行 JavaScript-->
 
 </body>

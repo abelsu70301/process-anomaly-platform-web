@@ -1,3 +1,5 @@
+https://github.com/abelsu70301/process-anomaly-platform-web
+
 # Web Programming 學習紀錄
 
 ## Project Milestone
@@ -1188,3 +1190,113 @@ request.session.clear()
 summarycard.js 發送 fetch() 請求後，由 WEB 的 fetch_db_api() 向 DB FastAPI 取得 JSON，再回傳至前端更新畫面。
 
 目前摘要 API 使用固定資料，動態摘要列為後續改善項目。
+
+## W15：機器學習實驗平台與歷史紀錄整合
+
+### 1. 平台操作流程調整
+
+根據課堂 Demo 回饋，將原本使用固定模型進行預測的平台，調整為可以自行設定參數及比較結果的機器學習實驗工具。
+
+透過 URL Hash、data-view 及 hidden 屬性管理頁面切換，將網站整理為四個主要功能：
+
+| 頁面 | 功能 |
+|---|---|
+| 首頁 | 平台介紹 |
+| 資料管理 | CSV 上傳、預覽及品質檢查 |
+| 實驗分析 | 參數設定、模型訓練及結果比較 |
+| 歷史紀錄 | 查詢過去的實驗結果 |
+
+### 2. 動態實驗設定與 API 串接
+
+新增 `experiment.js`，使用 JavaScript DOM 操作動態建立實驗設定欄位，支援新增、移除及重設實驗組，最多可設定五組。
+
+- Model：Logistic Regression
+- Threshold：使用者自訂
+- Class Weight：None、balanced
+- Random State：32631
+- Cross Validation：Stratified 5-fold
+- Train / Test：80% / 20%
+
+前端使用 FormData 同時傳送 CSV 檔案及實驗參數。
+
+```javascript
+const formData = new FormData();
+
+formData.append("file", file);
+formData.append("configs", JSON.stringify(configs));
+```
+
+透過 Fetch API 發送 POST 請求至 `/api/analysis/experiment`。
+
+後端由 `server.py` 接收資料，解析 JSON 參數後，使用 run_in_threadpool() 呼叫 `experiment.py` 的 run_experiment()，避免模型訓練直接阻塞非同步事件迴圈。
+
+### 3. 模型訓練與運算重用
+
+使用 scikit-learn Pipeline 整合 StandardScaler、OneHotEncoder 與 Logistic Regression。
+
+將資料分為 80% 訓練集及 20% 保留測試集，並在訓練集內執行分層五折交叉驗證。
+
+由於 Class Weight 會影響模型訓練，而 Threshold 僅影響預測結果的分類，因此相同訓練設定可以共用預測分數。
+
+實際測試五組實驗時，只有兩種不同的 Class Weight，模型訓練次數由 25 次減少至 10 次。
+
+### 4. 實驗結果與視覺化
+
+使用 JavaScript 動態建立實驗比較表格，並透過 HTML Canvas 繪製比較圖表。
+
+主要功能：
+
+- 顯示 Accuracy、Precision、Recall、F1-score。
+- 支援欄位升冪、降冪及恢復原始順序。
+- 標示各項指標最高值。
+- 表格與圖表共用排序後的資料。
+- 支援實驗備註及 PNG、CSV 下載。
+
+另外新增高風險樣本與可疑因子分析，顯示各組達到判定門檻且驗證分數最高的前五筆資料。
+
+透過 details 與 summary 建立可展開的樣本資訊，呈現實際故障標籤及正向貢獻最高的前三個數值特徵，作為排查參考。
+
+### 5. 實驗資料保存與歷史紀錄
+
+WEB 後端透過 httpx.AsyncClient 呼叫 DB FastAPI，並使用 Session 中的 member_id 識別實驗執行者。
+
+| Method | API | 功能 |
+|---|---|---|
+| POST | `/api/analysis/experiment` | WEB 執行實驗 |
+| GET | `/api/analysis/experiment/history` | WEB 查詢歷史紀錄 |
+| POST | `/api/experiments` | DB 保存實驗結果 |
+| GET | `/api/experiments` | DB 查詢實驗資料 |
+
+前端透過 `history.js` 查詢目前登入會員最近 10 次實驗紀錄。
+
+為了減少重複程式碼，將 renderExperimentResult() 設計為可指定顯示容器的共用函式。
+
+```javascript
+// 本次實驗結果
+renderExperimentResult(data);
+
+// 歷史實驗結果
+renderExperimentResult(item, historyResult);
+```
+
+歷史紀錄可以直接重新呈現已保存的比較表格、圖表及可疑因子，不需要重新訓練模型。
+
+### 6. 實際測試結果
+
+使用 AI4I 2020 共 10,000 筆資料，設定三組實驗進行比較。
+
+| 組別 | Threshold | Weight | Accuracy | Precision | Recall | F1-score |
+|---|---:|---|---:|---:|---:|---:|
+| A | 0.5 | None | 96.99% | 73.76% | 16.94% | 27.19% |
+| B | 0.5 | balanced | 81.77% | 13.34% | 79.70% | 22.86% |
+| C | 0.3 | None | 96.90% | 56.64% | 36.15% | 43.95% |
+
+以上為訓練集內五折交叉驗證的平均結果，尚未使用保留測試集進行最終評估。
+
+測試確認參數設定、圖表排序、結果下載、可疑因子呈現、資料庫保存及歷史紀錄查詢均可正常操作。
+
+### 7. 本週學習心得
+
+本週將 HTML、CSS、JavaScript、DOM 操作、Fetch API、Session 與 FastAPI 整合至實際專案。
+
+透過實驗結果與歷史紀錄的整合，我了解到前後端資料格式的一致性會影響程式的重用性。另外，區分模型訓練參數與判定門檻，也能減少不必要的模型訓練，提升實驗效率。

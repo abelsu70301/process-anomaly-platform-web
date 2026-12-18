@@ -455,3 +455,607 @@ body.sidebar-open footer {
     border-bottom: 1px solid #cbd5e1;
     text-align: left;
 }
+
+
+/* 實驗設定區 */
+.experiment-panel {
+    margin-top: 28px;
+    padding: 24px;
+    border: 1px solid #94a3b855;
+    border-radius: 12px;
+}
+
+/* 實驗設定欄位 */
+.experiment-settings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    margin: 20px 0;
+}
+
+.experiment-settings label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.experiment-settings input,
+.experiment-settings select {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid #94a3b8;
+    border-radius: 8px;
+    font-size: 15px;
+}
+
+.experiment-settings input[readonly] {
+    background-color: #e2e8f0;
+    color: #475569;
+}
+
+/* 實驗執行按鈕 */
+#experimentButton {
+    padding: 12px 20px;
+    border: none;
+    border-radius: 8px;
+    background-color: #0f766e;
+    color: white;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+#experimentButton:hover:not(:disabled) {
+    background-color: #115e59;
+}
+
+#experimentButton:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* 實驗結果 */
+#experimentResult {
+    margin-top: 24px;
+    overflow-x: auto;
+}
+
+.experiment-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+}
+
+.experiment-table th,
+.experiment-table td {
+    padding: 14px;
+    text-align: center;
+    border: 1px solid #94a3b866;
+}
+
+.experiment-table th {
+    background-color: #0f766e;
+    color: white;
+}
+
+.experiment-table tbody tr:hover {
+    background-color: #14b8a61a;
+}
+
+/* 手機版 */
+@media (max-width: 700px) {
+
+    .experiment-settings {
+        grid-template-columns: 1fr;
+    }
+
+    .experiment-panel {
+        padding: 16px;
+    }
+}
+
+/* 動態實驗分析介面 */
+/* 共用實驗資訊 */
+.experiment-common {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin: 16px 0 28px;
+}
+
+/* 共用資訊卡片 */
+.experiment-info {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 16px;
+    background-color: #0f766e0d;
+    border: 1px solid #0f766e33;
+    border-radius: 10px;
+}
+
+.experiment-info span {
+    font-size: 14px;
+}
+
+.experiment-info strong {
+    font-size: 18px;
+}
+
+/* 實驗設定標題及目前組數 */
+.experiment-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+#experimentCount {
+    padding: 5px 12px;
+    border-radius: 20px;
+    background-color: #0f766e;
+    color: white;
+    font-size: 14px;
+}
+
+/* 單組實驗設定區 */
+.experiment-group {
+    padding: 18px;
+    margin-bottom: 16px;
+    border: 1px solid #94a3b866;
+    border-left: 4px solid #0f766e;
+    border-radius: 10px;
+}
+
+/* 實驗組別標題 */
+.experiment-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.group-name {
+    font-size: 17px;
+}
+
+/* 模型、閾值、權重並排 */
+.experiment-group .experiment-settings {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    margin: 16px 0 0;
+}
+
+.experiment-settings input,
+.experiment-settings select {
+    margin-top: 8px;
+    min-width: 0;
+}
+
+/* 操作按鈕排列 */
+.experiment-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+/* 新增及重設按鈕 */
+#addExperimentButton,
+#resetExperimentButton {
+    padding: 11px 18px;
+    border: 1px solid #0f766e;
+    border-radius: 8px;
+    background-color: transparent;
+    color: inherit;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+/* 滑鼠移入效果 */
+#addExperimentButton:hover:not(:disabled),
+#resetExperimentButton:hover:not(:disabled) {
+    background-color: #0f766e18;
+}
+
+/* 移除按鈕 */
+.remove-experiment {
+    padding: 6px 14px;
+    border: 1px solid #dc262677;
+    border-radius: 6px;
+    background-color: #dc262610;
+    color: #dc2626;
+    cursor: pointer;
+}
+
+.remove-experiment:hover:not(:disabled) {
+    background-color: #dc2626;
+    color: white;
+}
+
+/* 停用按鈕 */
+.experiment-panel button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* 實驗結果表格 */
+.experiment-table {
+    min-width: 850px;
+    font-size: 14px;
+}
+
+.experiment-table th,
+.experiment-table td {
+    padding: 12px 10px;
+    white-space: nowrap;
+}
+
+#experimentMessage {
+    margin-top: 18px;
+}
+
+/* 手機及較窄畫面 */
+@media (max-width: 900px) {
+
+    .experiment-common,
+    .experiment-group .experiment-settings {
+        grid-template-columns: 1fr;
+    }
+
+    .experiment-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
+
+/* 實驗結果比較及視覺化 */
+
+/* 排序說明 */
+.experiment-sort-hint {
+    font-size: 14px;
+    opacity: 0.8;
+    margin-bottom: 12px;
+}
+
+/* 表格容器 */
+.experiment-table-container {
+    width: 100%;
+    overflow-x: auto;
+}
+
+/* 調整實驗結果表格寬度 */
+.experiment-table {
+    width: 100%;
+    min-width: 680px;
+    border-collapse: collapse;
+    font-size: 14px;
+    margin: 16px 0;
+}
+
+/* 縮小表格內距 */
+.experiment-table th,
+.experiment-table td {
+    padding: 12px 7px;
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* 表格標題 */
+.experiment-table th {
+    background-color: #0f766e;
+    color: white;
+}
+
+/* 欄位排序按鈕 */
+.experiment-table .experiment-sort-button {
+    width: 100%;
+    padding: 4px 0;
+    border: none;
+    background: transparent;
+    color: white;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* 滑鼠移入可排序欄位 */
+.experiment-table .experiment-sort-button:hover {
+    background: transparent;
+    color: #ccfbf1;
+    text-decoration: underline;
+}
+
+/* 目前排序中的欄位 */
+.experiment-table th[aria-sort] {
+    background-color: #115e59;
+}
+
+/* 自動標示評估指標最高值 */
+.experiment-table td.experiment-best {
+    background-color: #d1fae5;
+    color: #065f46;
+    font-weight: 700;
+}
+
+/* 實驗組別顏色標籤 */
+.experiment-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    color: white;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+/* 圖表容器 */
+#experimentChartArea {
+    margin: 24px 0;
+    overflow-x: auto;
+    border: 1px solid #94a3b855;
+    border-radius: 12px;
+    background-color: white;
+}
+
+/* Canvas 圖表 */
+.experiment-chart {
+    display: block;
+    width: 100%;
+    min-width: 760px;
+    max-width: 1100px;
+    height: auto;
+    margin: 0 auto;
+}
+
+/* 實驗備註標題 */
+label[for="experimentChartNote"] {
+    display: block;
+    font-weight: 600;
+    margin-top: 20px;
+    margin-bottom: 10px;
+}
+
+/* 實驗備註輸入框 */
+#experimentChartNote {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    border: 1px solid #94a3b8;
+    border-radius: 8px;
+    font: inherit;
+    resize: vertical;
+    min-height: 100px;
+}
+
+/* 下載按鈕區域 */
+.experiment-download {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 18px;
+    margin-bottom: 20px;
+}
+
+/* PNG、CSV 下載按鈕 */
+.experiment-download button {
+    padding: 11px 18px;
+    background-color: #0f766e;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.experiment-download button:hover {
+    background-color: #115e59;
+}
+
+/* 實驗結果補充說明 */
+.experiment-result-note {
+    font-size: 14px;
+    line-height: 1.8;
+    opacity: 0.8;
+}
+
+/* 手機版 */
+@media (max-width: 700px) {
+
+    .experiment-download {
+        flex-direction: column;
+    }
+
+    .experiment-download button {
+        width: 100%;
+    }
+}
+
+/* 高風險樣本分析 */
+.risk-analysis {
+    margin-top: 32px;
+    margin-bottom: 28px;
+}
+
+.risk-analysis h3 {
+    margin-bottom: 12px;
+}
+
+.risk-analysis select {
+    margin-left: 8px;
+    padding: 10px 14px;
+    border: 1px solid #94a3b8;
+    border-radius: 8px;
+    font: inherit;
+    max-width: 100%;
+}
+
+.risk-list {
+    margin-top: 18px;
+}
+
+/* 每筆高風險樣本 */
+.risk-item {
+    margin-bottom: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.risk-item summary {
+    padding: 16px;
+    cursor: pointer;
+    font-weight: 600;
+    line-height: 1.8;
+}
+
+.risk-item summary:hover {
+    background-color: rgba(15, 118, 110, 0.08);
+}
+
+.risk-item[open] summary {
+    background-color: rgba(15, 118, 110, 0.12);
+}
+
+.risk-item .experiment-table-container {
+    margin: 16px;
+    overflow-x: auto;
+}
+
+.risk-item p {
+    padding: 0 16px 12px;
+}
+
+.risk-table {
+    width: 100%;
+    min-width: 560px;
+}
+
+.risk-table tbody tr:first-child {
+    font-weight: 700;
+    background-color: rgba(15, 118, 110, 0.08);
+}
+
+.risk-explanation {
+    margin-top: 14px;
+    font-size: 0.9rem;
+    line-height: 1.7;
+    opacity: 0.8;
+}
+
+@media (max-width: 600px) {
+    .risk-analysis select {
+        display: block;
+        margin: 10px 0 0;
+        width: 100%;
+    }
+
+    .risk-item summary {
+        font-size: 0.9rem;
+        padding: 12px;
+    }
+}
+
+/* 實驗歷史紀錄 */
+#historyList {
+    margin-top: 20px;
+    margin-bottom: 28px;
+}
+
+.history-table {
+    width: 100%;
+    min-width: 720px;
+}
+
+.history-table td {
+    vertical-align: middle;
+}
+
+.history-view-btn {
+    background-color: #0f766e;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 9px 16px;
+    font-size: 15px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.history-view-btn:hover {
+    background-color: #115e59;
+}
+
+.history-selected {
+    background-color: rgba(15, 118, 110, 0.12);
+}
+
+/* 歷史實驗結果 */
+#historyResult {
+    margin-top: 32px;
+    scroll-margin-top: 80px;
+}
+
+#historyResult:not(:empty) {
+    border-top: 1px solid #cbd5e1;
+    padding-top: 24px;
+}
+
+#historyChartArea {
+    margin-top: 24px;
+    width: 100%;
+}
+
+#historyChartNote {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 90px;
+    padding: 12px;
+    margin-top: 8px;
+    margin-bottom: 16px;
+    border: 1px solid #94a3b8;
+    border-radius: 8px;
+    font: inherit;
+    resize: vertical;
+}
+
+/* 確保隱藏的 HTML 元素不受其他 display 設定影響 */
+[hidden] {
+    display: none !important;
+}
+
+/* 側邊選單目前所在頁面 */
+#sidebar nav a.active {
+    background-color: #0f766e;
+    color: #ffffff;
+    font-weight: 700;
+    border-radius: 8px;
+}
+
+/* 前往實驗分析 */
+.experiment-navigation {
+    margin-top: 24px;
+    margin-bottom: 20px;
+}
+
+/* 實驗分析頁面 */
+#experiment {
+    min-width: 0;
+}
+
+#experiment > p {
+    line-height: 1.8;
+}
+
+/* 歷史紀錄表格橫向捲動 */
+#historyList .experiment-table-container {
+    overflow-x: auto;
+}
